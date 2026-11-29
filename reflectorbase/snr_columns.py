@@ -1,23 +1,22 @@
-"""Which signal each column of an SNR file row carries."""
+"""Which signal each column of an SNR file row carries, from gnssrefl's own frequency table."""
 
 from __future__ import annotations
 
+from gnssrefl.gnss_frequencies import CONSTELLATIONS, FREQUENCIES
 from gnssrefl.gps import l2c_l5_list as gps_l2c_l5_list
 
 __all__ = ['SNR_SIGNAL_COLUMNS', 'gps_l2c_l5_list', 'snr_column_to_frequency']
 
-#: The 1-based columns of an SNR row that hold signal strengths.
-SNR_SIGNAL_COLUMNS = (6, 7, 8, 9, 10, 11)
-
 #: (column, constellation offset of the satellite number) to gnssrefl frequency code.
+#: GPS column 8 holds legacy L2 and L2C alike, and is listed as L2C.
 SNR_COLUMN_CONSTELLATION_TO_FREQ = {
-    (6, 200): 206, (6, 300): 306,
-    (7, 0): 1, (7, 100): 101, (7, 200): 201, (7, 300): 301,
-    (8, 0): 20, (8, 100): 102, (8, 300): 302,
-    (9, 0): 5, (9, 200): 205, (9, 300): 305,
-    (10, 200): 207, (10, 300): 307,
-    (11, 200): 208, (11, 300): 308,
+    (column, CONSTELLATIONS[constellation]['offset']): code
+    for code, (constellation, _label, _wavelength, column) in FREQUENCIES.items()
+    if code != 2
 }
+
+#: The 1-based columns of an SNR row that hold signal strengths.
+SNR_SIGNAL_COLUMNS = tuple(sorted({column for column, _ in SNR_COLUMN_CONSTELLATION_TO_FREQ}))
 
 
 def snr_column_to_frequency(column, sat, l2c_sats=None, l5_sats=None):
