@@ -19,6 +19,7 @@ import ftplib
 import gzip
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -223,6 +224,23 @@ def ensure_orbit(refl_code: Path, orbit: str, day: date) -> Path | None:
             fcntl.flock(lock, fcntl.LOCK_UN)
 
 
+#: The programs gnssrefl needs to turn an archive's RINEX into SNR files.
+TOOLS = ('CRX2RNX', 'gfzrnx')
+
+
+def ensure_tools(refl_code: Path) -> None:
+    """Have gnssrefl install its conversion programs into ``EXE`` when they are not there."""
+    exe = Path(refl_code) / 'exe'
+    if all((exe / name).is_file() for name in TOOLS):
+        return
+    exe.mkdir(parents=True, exist_ok=True)
+    system = 'linux64'
+    if sys.platform == 'darwin':
+        system = 'mac-newchip' if platform.machine() == 'arm64' else 'macos'
+    subprocess.run([sys.executable, '-m', 'gnssrefl.installexe_cl', system],
+                   env=live.environment(refl_code), capture_output=True, text=True, timeout=600)
+
+
 def fetch_day(job: 'Job', year: int, doy: int, orbit: str = ORBIT) -> str:
     """Run one isolated, single-core RINEX conversion and return its output."""
     command = [sys.executable, '-m', 'gnssrefl.rinex2snr_cl', job.igs,
@@ -297,6 +315,7 @@ class Job:
 
     def _run(self) -> None:
         try:
+            ensure_tools(self.refl_code)
             for day in self.days:
                 if self.cancelled.is_set():
                     break
