@@ -23,3 +23,6 @@ include = ["reflectorbase*"]
 
 [tool.setuptools.package-data]
 reflectorbase = ["stations.json", "viewer/*.html", "viewer/*.svg", "viewer/vendor/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
