@@ -614,14 +614,17 @@ def _engine_commands() -> list[tuple[int, list[str]]]:
     return found
 
 
-def streaming_pids(station: str) -> list[int]:
-    """Processes already streaming this station, whoever started them.
+def streaming_pids(station: str, runs_root: Path) -> list[int]:
+    """Engines already running this station into these runs, whoever started them.
 
     Read from the process table rather than this server's sessions, because a
     child can outlive the server that started it and two engines over one run
-    directory interleave their writes and duplicate records."""
+    directory interleave their writes and duplicate records.  An engine writing
+    somewhere else, such as a benchmark's, is not counted."""
     code = station.lower()
-    return sorted(pid for pid, words in _engine_commands() if code in words)
+    inside = str(Path(runs_root).resolve()) + '/'
+    return sorted(pid for pid, words in _engine_commands()
+                  if code in words and any(one.startswith(inside) for one in words))
 
 
 def streaming_stations(runs_root: Path) -> set[str]:
@@ -656,7 +659,7 @@ class LiveSessions:
             held = self.sessions.get(station)
             if held is not None and held.state in self.BUSY:
                 raise RuntimeError(f'{station} is already streaming')
-            stray = streaming_pids(station)
+            stray = streaming_pids(station, self.runs_root)
             if stray:
                 raise RuntimeError(
                     f'{station} is already being streamed by pid '

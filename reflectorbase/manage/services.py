@@ -223,6 +223,8 @@ class LiveService:
                 started.append(code)
             except Exception as error:  # one station failing must not keep the rest down
                 failed[code] = f'{type(error).__name__}: {error}'
+                with self.lock:
+                    self.failures[code] = failed[code]
         return {'wanted': self.wanted(), 'started': started, 'failed': failed}
 
     def _bootstrap_days(self, days: Any) -> int:
