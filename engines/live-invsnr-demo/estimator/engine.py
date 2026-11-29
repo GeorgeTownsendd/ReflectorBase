@@ -35,7 +35,7 @@ from reflectorbase.snr_columns import SNR_SIGNAL_COLUMNS, snr_column_to_frequenc
 from reflectorbase.timebase import utc_midnight  # noqa: E402
 
 NAME = 'live-invsnr-demo'
-VERSION = '0.1.0'
+VERSION = '0.2.0'
 CONSTELLATIONS = {0: 'G', 1: 'R', 2: 'E', 3: 'C'}
 #: An arc with no row for this long has ended and is written to the arc stream.
 ARC_CLOSED_SEC = inverse.ARC_GAP_SEC
@@ -235,6 +235,8 @@ class Run:
 class Demo:
     def __init__(self, rows: Rows, run: Run, settings: Settings):
         self.rows, self.run, self.settings = rows, run, settings
+        #: Each arc's spectral scan, kept so an unchanged arc is not scanned at every publish.
+        self.scans: dict[tuple, tuple[float, float, float]] = {}
         self.day_rows = 0
         self.publishes = 0
 
@@ -255,7 +257,9 @@ class Demo:
             fit = inverse.fit_window(arcs, when - settings.window_sec, when,
                                      knot_spacing=settings.knot_spacing_sec,
                                      min_height=settings.min_height_m, max_height=settings.max_height_m,
-                                     min_peak_to_noise=settings.min_peak_to_noise)
+                                     min_peak_to_noise=settings.min_peak_to_noise, seen=self.scans)
+            oldest = when - 2 * settings.window_sec
+            self.scans = {key: scan for key, scan in self.scans.items() if key[4] > oldest}
             reason = 'too few usable arcs'
             self._write_arcs(arcs, when)
         elif covered >= settings.min_window_sec:

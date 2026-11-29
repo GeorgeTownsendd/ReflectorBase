@@ -152,13 +152,31 @@ def _through_heights(basis: np.ndarray, heights: np.ndarray) -> np.ndarray:
     return centre + np.linalg.lstsq(basis, heights - centre, rcond=1e-6)[0]
 
 
+def remembered_height(arc: Arc, min_height: float, max_height: float,
+                      seen: dict[tuple, tuple[float, float, float]]) -> None:
+    """Set the arc's height as ``spectral_height`` does, from ``seen`` when the same arc was scanned before."""
+    key = (arc.satellite, arc.frequency, len(arc.time), float(arc.time[0]), float(arc.time[-1]),
+           min_height, max_height)
+    found = seen.get(key)
+    if found is None:
+        spectral_height(arc, min_height, max_height)
+        seen[key] = (arc.height, arc.peak_to_noise, arc.amplitude)
+    else:
+        arc.height, arc.peak_to_noise, arc.amplitude = found
+
+
 def fit_window(arcs: list[Arc], start: float, stop: float, *, knot_spacing: float,
                min_height: float, max_height: float,
-               min_peak_to_noise: float = MIN_PEAK_TO_NOISE) -> Fit | None:
-    """Fit one height curve to every usable arc in the window, or None if too few are usable."""
+               min_peak_to_noise: float = MIN_PEAK_TO_NOISE,
+               seen: dict[tuple, tuple[float, float, float]] | None = None) -> Fit | None:
+    """Fit one height curve to every usable arc in the window, or None if too few are usable.
+
+    ``seen`` keeps each arc's spectral scan between calls, so an arc that has
+    not changed since the last window is not scanned again."""
     knots = knot_vector(start, stop, knot_spacing)
+    seen = {} if seen is None else seen
     for arc in arcs:
-        spectral_height(arc, min_height, max_height)
+        remembered_height(arc, min_height, max_height, seen)
         on_edge = min(arc.height - min_height, max_height - arc.height) < 2 * HEIGHT_STEP_M
         arc.reason = ('weak peak' if arc.peak_to_noise < min_peak_to_noise
                       else 'height at limit' if on_edge else '')
@@ -177,15 +195,30 @@ def fit_window(arcs: list[Arc], start: float, stop: float, *, knot_spacing: floa
                 arc.reason = 'far from the other arcs'
         good = [arc for arc in good if not arc.reason]
     first = np.clip(_through_heights(middle, heights), min_height + HEIGHT_STEP_M, max_height - HEIGHT_STEP_M)
-    bases = [_basis(knots, arc.time) for arc in good]
+    # every point of every arc in one array, with the arc each belongs to
+    basis = np.vstack([_basis(knots, arc.time) for arc in good])
+    snr = np.concatenate([arc.snr for arc in good])
+    scale = np.concatenate([arc.wavenumber * arc.sin_elevation for arc in good])
+    owner = np.repeat(np.arange(len(good)), [len(arc.time) for arc in good])
+    count = len(good)
 
     def residuals(coefficients: np.ndarray) -> np.ndarray:
-        out = []
-        for arc, basis in zip(good, bases):
-            phase = arc.wavenumber * (basis @ coefficients) * arc.sin_elevation
-            waves = np.column_stack([np.cos(phase), np.sin(phase)])
-            out.append(arc.snr - waves @ np.linalg.lstsq(waves, arc.snr, rcond=None)[0])
-        return np.concatenate(out)
+        """What is left of each arc once its own best amplitude and phase are taken off."""
+        phase = scale * (basis @ coefficients)
+        cos, sin = np.cos(phase), np.sin(phase)
+        cc = np.bincount(owner, cos * cos, count)
+        ss = np.bincount(owner, sin * sin, count)
+        cs = np.bincount(owner, cos * sin, count)
+        yc = np.bincount(owner, snr * cos, count)
+        ys = np.bincount(owner, snr * sin, count)
+        determinant = cc * ss - cs * cs
+        sound = determinant > 1e-10 * cc * ss
+        safe = np.where(sound, determinant, 1.0)
+        along_cos = np.where(sound, (yc * ss - ys * cs) / safe,
+                             np.where(cc >= ss, yc / np.maximum(cc, 1e-300), 0.0))
+        along_sin = np.where(sound, (ys * cc - yc * cs) / safe,
+                             np.where(cc >= ss, 0.0, ys / np.maximum(ss, 1e-300)))
+        return snr - along_cos[owner] * cos - along_sin[owner] * sin
 
     solved = least_squares(residuals, first, loss='soft_l1', f_scale=1.0, max_nfev=40,
                            bounds=(min_height, max_height))

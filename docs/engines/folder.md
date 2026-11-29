@@ -13,7 +13,7 @@ An engine is a folder under `engines/`:
 {
   "name": "live-invsnr-demo",
   "title": "live-invsnr-demo",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "contract": 2,
   "bootstrap_days": 0,
   "history_hours": 33,
