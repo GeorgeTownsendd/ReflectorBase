@@ -20,25 +20,18 @@ class Engine:
     title: str
     version: str
     bootstrap_days: int
+    history_hours: float
     folder: Path
-    live: tuple[str, ...]
-    replay: tuple[str, ...]
+    run: tuple[str, ...]
 
-    def _words(self, words: tuple[str, ...]) -> list[str]:
+    def run_command(self) -> list[str]:
+        """The command that runs the engine on one station, to which the station and options are added."""
         return [one.replace('{python}', sys.executable).replace('{engine}', str(self.folder))
-                for one in words]
+                for one in self.run]
 
-    def live_command(self) -> list[str]:
-        """The command that follows one station live, to which the station and options are added."""
-        return self._words(self.live)
-
-    def replay_command(self) -> list[str]:
-        """The command that replays days of one station, to which the station and options are added."""
-        return self._words(self.replay)
-
-    def live_station(self, words: list[str]) -> str | None:
-        """The station a process's command line is following live, or None if it is not this engine's."""
-        marker = self.live_command()[1:]
+    def station_of(self, words: list[str]) -> str | None:
+        """The station a process's command line is running this engine on, or None if it is not this engine's."""
+        marker = self.run_command()[1:]
         for start in range(len(words) - len(marker)):
             if words[start:start + len(marker)] == marker:
                 return words[start + len(marker)].lower()
@@ -57,4 +50,4 @@ def current() -> Engine:
     manifest = json.loads((folder / 'engine.json').read_text())
     return Engine(str(manifest['name']), str(manifest.get('title') or manifest['name']),
                   str(manifest.get('version') or ''), int(manifest.get('bootstrap_days') or 0),
-                  folder, tuple(manifest['live']), tuple(manifest['replay']))
+                  float(manifest.get('history_hours') or 0.0), folder, tuple(manifest['run']))

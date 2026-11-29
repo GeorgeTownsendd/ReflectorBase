@@ -40,9 +40,9 @@ At each publish the engine:
 5. publishes the curve's value at that instant, which is the nowcast, and its
    value one hour earlier, which is the lagged estimate.
 
-The engine keeps no state between publishes. It needs no bootstrap: a station
-can publish once three hours of SNR are on disk, and a restart needs nothing but
-the files.
+The engine keeps nothing between publishes but the recent rows. It needs no
+bootstrap: when it starts, it asks ReflectorBase to feed it the last 33 hours
+again, which is its nine-hour window and a day of history to draw.
 
 ## The invsnr input file
 
@@ -90,7 +90,7 @@ by hand.
 | window | the last 9 hours |
 | nowcast | the fitted curve at the publish instant |
 | lagged estimate | the fitted curve one hour before the publish instant |
-| SNR sampling | rows whose second of the day is a multiple of 30 |
+| SNR sampling | one instant in every 30 seconds |
 
 A track here is a satellite. A satellite counts as active while one of its arcs
 is in the fit and its newest row is under ten minutes old. The engine learns

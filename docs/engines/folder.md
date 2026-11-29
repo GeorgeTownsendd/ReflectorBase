@@ -4,7 +4,7 @@ An engine is a folder under `engines/`:
 
     engines/<name>/
         engine.json     what the engine is and how to run it
-        estimator/      required: reads SNR files and writes a run directory
+        estimator/      required: reads SNR rows and writes a run directory
         viewer/         optional: a default viewer with limited functionality is provided
 
 ## engine.json
@@ -14,10 +14,10 @@ An engine is a folder under `engines/`:
   "name": "live-invsnr-demo",
   "title": "live-invsnr-demo",
   "version": "0.1.0",
-  "contract": 1,
+  "contract": 2,
   "bootstrap_days": 0,
-  "live": ["{python}", "{engine}/estimator/engine.py", "live"],
-  "replay": ["{python}", "{engine}/estimator/engine.py", "replay"]
+  "history_hours": 33,
+  "run": ["{python}", "{engine}/estimator/engine.py"]
 }
 ```
 
@@ -26,13 +26,13 @@ An engine is a folder under `engines/`:
 | `name` | the folder's name |
 | `title`, `version` | shown on the live page as `Engine: <title> <version>` |
 | `contract` | the version of this contract the engine follows |
-| `bootstrap_days` | days of archive the engine must replay before it can follow a station live; 0 if it can start from the SNR on disk |
-| `live` | the start of the command that follows one station live |
-| `replay` | the start of the command that replays days of one station |
+| `bootstrap_days` | days of archive the engine must be fed before it can follow a station live; 0 if it needs none |
+| `history_hours` | hours of rows before its cursor that the engine wants fed again when it starts; 0 if it keeps all the state it needs |
+| `run` | the start of the command that runs the engine on one station |
 
-In a command, `{python}` is the Python that runs ReflectorBase and `{engine}` is
-the engine's folder. ReflectorBase adds the station and options after it; see
-[The estimator](estimator.md#commands).
+In the command, `{python}` is the Python that runs ReflectorBase and `{engine}`
+is the engine's folder. ReflectorBase adds the station and options after it; see
+[The estimator](estimator.md#the-command).
 
 ## Installing an engine
 

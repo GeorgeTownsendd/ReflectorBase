@@ -9,12 +9,13 @@ is documented on its own engine's page, for example
 [live-invsnr-demo](live-invsnr-demo.md).
 
 ```{note}
-This is version 1 of the engine contract. It is a draft and names may change
+This is version 2 of the engine contract. It is a draft and names may change
 before a first stable release.
 ```
 
 ReflectorBase starts an estimator as a process, gives it a station and a place
-to write, and reads only the files described here.
+to write, feeds it SNR rows on its standard input, and reads only the files
+described here.
 
 ## What it is given
 
@@ -22,38 +23,63 @@ to write, and reads only the files described here.
 
 | variable | value |
 | --- | --- |
-| `REFL_CODE` | gnssrefl's data folder, holding the SNR files and station files |
+| `REFL_CODE` | gnssrefl's data folder, where an engine finds any station file it asks for, such as an `invsnr` input file |
 | `EXE`, `ORBITS` | gnssrefl's folders for executables and orbits |
 | `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS` | `1` |
 
-### SNR files
+### The stream
 
-The estimator reads the station's SNR rows itself, from gnssrefl's files:
+The estimator reads its station's SNR observations as lines on standard input.
+It never opens an SNR file: ReflectorBase reads gnssrefl's files, both archive
+days and the day `stream2snr` is still writing, and sends their rows in time
+order.
 
-    $REFL_CODE/<yyyy>/snr/<station>/<station><doy>0.<yy>.snr66        an archive day
-    $REFL_CODE/<yyyy>/snr/<station>/<station><doy>0.<yy>.snr66.rt     the day stream2snr is writing
+A row line has eleven fields:
 
-Either may be gzipped. A row is a satellite, its elevation and azimuth in
-degrees, the GPS second of the day, the elevation rate, and the signal strengths
-in dB-Hz, as gnssrefl documents. The `.rt` file grows while the estimator reads
-it, and its last line may be incomplete.
+    <time> <satellite> <elevation> <azimuth> <elevation rate> <S6> <S1> <S2> <S5> <S7> <S8>
 
-### Commands
+| field | meaning |
+| --- | --- |
+| time | UTC, in Unix seconds |
+| satellite | gnssrefl's number: 1 to 32 GPS, 101 on GLONASS, 201 on Galileo, 301 on BeiDou |
+| elevation, azimuth | degrees |
+| elevation rate | degrees per second |
+| S6 S1 S2 S5 S7 S8 | signal strengths in dB-Hz, in SNR file order; 0 where a signal is absent |
 
-To follow a station live:
+A tick line carries only the time, and is sent every 30 seconds while no row
+arrives, so that an estimator can tell a quiet stream from being stopped:
 
-    <live> <station> --output-dir <run directory> [--resume-from <checkpoint>] --debug
+    time <time>
 
-To replay days, which a bootstrap does:
+What an estimator can rely on:
 
-    <replay> <station> <year> <doy> -doy_end <doy> [-year_end <year>]
-             [--latitude <deg> --longitude <deg>] --allow-missing --debug
-             --output-dir <run directory> [--resume]
+- Rows never go back in time, and no satellite appears twice at one instant.
+- Every instant sent is whole: all of its rows arrive before any later row.
+- An estimator that reads only its input cannot use data from its own future,
+  because no later row has been sent yet.
+- The input ends when there is nothing more to feed. The estimator then writes
+  its last checkpoint and exits.
 
-- The live command runs until it is sent `SIGTERM`, and has 30 seconds to exit.
+### The command
+
+    <run> <station> --output-dir <run directory> [--resume-from <checkpoint>]
+
+The same command serves a bootstrap, a replay and live streaming. They differ
+only in what is fed: a bootstrap or a replay feeds finished days and ends the
+input; live streaming keeps feeding as rows arrive.
+
+- A live estimator runs until its input ends or it is sent `SIGTERM`, and has 30
+  seconds to exit.
 - Exit code 0 means it stopped as asked. Anything else is a failure, and the
   last line it wrote to stderr is shown on the page.
 - Its stderr is kept in `engine.log` in the run directory.
+
+### Starting again
+
+When an estimator is started on a run directory that already has a checkpoint,
+ReflectorBase feeds it rows from the checkpoint's cursor on, less the
+`history_hours` the engine asks for. The estimator must not publish again for
+instants at or before its cursor.
 
 ## What it writes
 
@@ -139,5 +165,5 @@ thing from it and treats the rest as private:
 {"cursor": {"event_time_ns": 1795925100000000000}}
 ```
 
-A replay also writes `checkpoints/<year>_<doy>.json.gz` at the end of each day,
-which is how a bootstrap's progress is counted.
+An estimator also writes `checkpoints/<year>_<doy>.json.gz` at the end of each
+UTC day, which is how a bootstrap's progress is counted.

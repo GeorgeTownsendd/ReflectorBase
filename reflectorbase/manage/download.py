@@ -478,8 +478,7 @@ class Downloads:
         return job
 
     def bootstrap(self, station: str, igs: str, start: date, stop: date,
-                  debug: bool = True, stream_after: bool = False,
-                  latitude: float | None = None, longitude: float | None = None,
+                  stream_after: bool = False,
                   rate: str = 'low', newest: Callable[[], date] | None = None) -> Job:
         """Download the range, then replay it into a run directory named for it.
 
@@ -490,8 +489,7 @@ class Downloads:
         run_dir = self.runs_root / bootstrap.run_name(station, start, stop)
         bootstrap.refuse_existing(run_dir)
         return self.start(station, igs, start, stop,
-                          bootstrap.Processing(run_dir, station, self.refl_code, debug,
-                                               latitude, longitude),
+                          bootstrap.Processing(run_dir, station, self.refl_code),
                           stream_after, rate, True, newest)
 
     def status(self, station: str = '') -> dict[str, Any]:

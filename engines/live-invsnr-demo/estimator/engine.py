@@ -1,23 +1,22 @@
 """live-invsnr-demo: a water level from the last hours of SNR, refitted at every publish.
 
-The engine keeps no state.  At each publish it takes the SNR rows of the last
-few hours that lie inside the station's elevation and azimuth limits, fits one
-reflector height curve to them with ``inverse``, and publishes the curve's
-value at that instant (the nowcast) and its value one lag earlier (the lagged
-estimate).  The limits come from the station's gnssrefl ``invsnr`` input
-file, the JSON that ``invsnr_input`` writes, read as ``invsnr`` reads it.
+The engine reads its station's SNR rows from standard input, as ReflectorBase
+feeds them.  At each publish it takes the rows of the last few hours that lie
+inside the station's elevation and azimuth limits, fits one reflector height
+curve to them with ``inverse``, and publishes the curve's value at that instant
+(the nowcast) and its value one lag earlier (the lagged estimate).  It keeps
+nothing between publishes but those rows.  The limits come from the station's
+gnssrefl ``invsnr`` input file, the JSON that ``invsnr_input`` writes, read as
+``invsnr`` reads it.
 
-    estimator/engine.py live   <station> --output-dir <run>
-    estimator/engine.py replay <station> <year> <doy> -doy_end <doy> --output-dir <run>
+    estimator/engine.py <station> --output-dir <run>
 """
 
 from __future__ import annotations
 
 import argparse
-import gzip
 import json
 import os
-import signal
 import sys
 import time
 from dataclasses import asdict, dataclass
@@ -33,7 +32,7 @@ import inverse  # noqa: E402
 from gnssrefl.gnss_frequencies import get_wavelength  # noqa: E402
 from reflectorbase.runs import atomic_write_json, read_checkpoint  # noqa: E402
 from reflectorbase.snr_columns import SNR_SIGNAL_COLUMNS, snr_column_to_frequency  # noqa: E402
-from reflectorbase.timebase import gps_utc_offset, utc_midnight  # noqa: E402
+from reflectorbase.timebase import utc_midnight  # noqa: E402
 
 NAME = 'live-invsnr-demo'
 VERSION = '0.1.0'
@@ -42,9 +41,6 @@ CONSTELLATIONS = {0: 'G', 1: 'R', 2: 'E', 3: 'C'}
 ARC_CLOSED_SEC = inverse.ARC_GAP_SEC
 #: A track counts as feeding the estimate while its newest row is this recent.
 ACTIVE_SEC = 600.0
-#: How much history a live run fits when it starts with none of its own.
-BACKFILL_SEC = 24 * 3600.0
-
 
 @dataclass
 class Settings:
@@ -104,94 +100,54 @@ class Settings:
         return (azimuth >= low) | (azimuth <= high)
 
 
-# -- SNR files ---------------------------------------------------------------
+# -- the rows ----------------------------------------------------------------
 
 def day_of(when: float) -> date:
     return datetime.fromtimestamp(when, timezone.utc).date()
 
 
-def day_file(refl_code: Path, station: str, day: date, live: bool) -> Path | None:
-    """A day's SNR file: the stream's own while live, the archive's first otherwise."""
-    doy = day.timetuple().tm_yday
-    stem = Path(refl_code) / str(day.year) / 'snr' / station / f'{station}{doy:03d}0.{day.year % 100:02d}.snr66'
-    order = ('.rt', '.rt.gz', '.gz', '') if live else ('.gz', '', '.rt.gz', '.rt')
-    for suffix in order:
-        path = Path(str(stem) + suffix)
-        if path.is_file():
-            return path
-    return None
-
-
 class Rows:
-    """The recent SNR rows inside the station's limits, read forward from each day file."""
+    """The recent rows inside the station's limits, thinned to one epoch per interval."""
 
-    COLUMNS = 5 + len(SNR_SIGNAL_COLUMNS)
+    #: time, satellite, elevation, azimuth, elevation rate and the signal columns
+    WIDTH = 5 + len(SNR_SIGNAL_COLUMNS)
 
-    def __init__(self, refl_code: Path, settings: Settings, live: bool):
-        self.refl_code, self.settings, self.live = Path(refl_code), settings, live
-        self.offsets: dict[date, tuple[Path, int]] = {}
-        self.table = np.empty((0, 1 + self.COLUMNS))
+    def __init__(self, settings: Settings):
+        self.settings = settings
+        self.table = np.empty((0, self.WIDTH))
+        self.fresh: list[list[float]] = []
         self.rows_read = 0
+        self.rows_kept = 0
         self.newest = float('-inf')
+        self.first = float('inf')
+        #: The epoch being kept and the interval it is in.
+        self.epoch = float('-inf')
+        self.interval = -1
 
-    def read(self, day: date) -> None:
-        """Take whatever the day's file has gained since it was last read."""
-        path = day_file(self.refl_code, self.settings.station, day, self.live)
-        if path is None:
-            return
-        known_path, offset = self.offsets.get(day, (path, 0))
-        if known_path != path:  # a finished day's file was gzipped under a new name
-            if known_path.suffix != '.gz' and offset:
-                self.offsets[day] = (path, -1)
-                return
-            offset = 0
-        if offset < 0:
-            return
-        if path.suffix == '.gz':
-            with gzip.open(path, 'rb') as source:
-                block = source.read()
-            consumed = -1
-        else:
-            with open(path, 'rb') as source:
-                source.seek(offset)
-                block = source.read()
-            block = block[:block.rfind(b'\n') + 1]
-            consumed = offset + len(block)
-        self.offsets[day] = (path, consumed)
-        self._take(block, day)
-
-    def _take(self, block: bytes, day: date) -> None:
-        settings = self.settings
-        kept = []
-        for line in block.split(b'\n'):
-            fields = line.split()
-            if len(fields) < 7 or fields[0].startswith(b'%'):
-                continue
-            self.rows_read += 1
-            try:
-                seconds = float(fields[3])
-                elevation = float(fields[1])
-            except ValueError:
-                continue
-            if int(seconds) % settings.decimate_sec:
-                continue
-            if not settings.min_elevation_deg <= elevation <= settings.max_elevation_deg:
-                continue
-            kept.append(fields[:self.COLUMNS] + [b'0'] * (self.COLUMNS - len(fields)))
-        if not kept:
-            return
-        try:
-            matrix = np.array(kept, dtype=float)
-        except ValueError:
-            return
-        matrix = matrix[self.settings.in_azimuth(matrix[:, 2])]
-        doy = day.timetuple().tm_yday
-        when = utc_midnight(day.year, doy) + matrix[:, 3] - gps_utc_offset(day.year, doy)
-        self.table = np.vstack([self.table, np.column_stack([when, matrix])])
-        if len(when):
-            self.newest = max(self.newest, float(when.max()))
+    def take(self, fields: list[str]) -> float:
+        """Take one stream row and return its time; rows outside the limits or between kept epochs are dropped."""
+        when = float(fields[0])
+        self.rows_read += 1
+        self.newest = max(self.newest, when)
+        self.first = min(self.first, when)
+        if when != self.epoch:
+            interval = int(when // self.settings.decimate_sec)
+            if interval == self.interval:
+                return when
+            self.epoch, self.interval = when, interval
+        elevation = float(fields[2])
+        if not self.settings.min_elevation_deg <= elevation <= self.settings.max_elevation_deg:
+            return when
+        row = [float(one) for one in fields[:self.WIDTH]]
+        if self.settings.in_azimuth(np.array([row[3]]))[0]:
+            self.fresh.append(row)
+            self.rows_kept += 1
+        return when
 
     def window(self, start: float, stop: float) -> np.ndarray:
+        if self.fresh:
+            self.table = np.vstack([self.table, np.array(self.fresh)])
+            self.fresh = []
         when = self.table[:, 0]
         return self.table[(when > start) & (when <= stop)]
 
@@ -204,8 +160,8 @@ class Rows:
 class Run:
     """The run directory: append-only record streams, the track list, metadata and a cursor."""
 
-    def __init__(self, path: Path, settings: Settings, live: bool):
-        self.path, self.settings, self.live = Path(path), settings, live
+    def __init__(self, path: Path, settings: Settings):
+        self.path, self.settings = Path(path), settings
         self.path.mkdir(parents=True, exist_ok=True)
         (self.path / 'checkpoints').mkdir(exist_ok=True)
         self.streams = {name: open(self.path / f'{name}.jsonl', 'a', encoding='utf-8')
@@ -247,7 +203,7 @@ class Run:
         atomic_write_json(self.path / 'run_metadata.json', {
             'engine': {'name': NAME, 'version': VERSION,
                        'title': 'live-invsnr-demo'},
-            'station': self.settings.station, 'live': self.live, 'debug': True,
+            'station': self.settings.station, 'debug': True,
             'start_day': pair(self.first_day), 'end_day': pair(self.last_day),
             'config': {**asdict(self.settings), 'inverse_min_paths': 3},
             'decimate': self.settings.decimate_sec,
@@ -294,7 +250,7 @@ class Demo:
         fit = None
         reason = 'collecting SNR'
         if covered >= settings.min_window_sec and when - float(table[-1, 0]) < 3 * settings.output_interval_sec:
-            arcs = inverse.split_arcs(table[:, 0], table[:, 1], table[:, 2], table[:, 3], table[:, 6:],
+            arcs = inverse.split_arcs(table[:, 0], table[:, 1], table[:, 2], table[:, 3], table[:, 5:],
                                       self._frequency, get_wavelength)
             fit = inverse.fit_window(arcs, when - settings.window_sec, when,
                                      knot_spacing=settings.knot_spacing_sec,
@@ -339,7 +295,7 @@ class Demo:
             rows = recent[recent[:, 1] == satellite]
             for column in range(len(SNR_SIGNAL_COLUMNS)):
                 frequency = self._frequency(column, int(satellite))
-                if frequency is not None and (rows[:, 6 + column] > 0).any():
+                if frequency is not None and (rows[:, 5 + column] > 0).any():
                     found.add((int(satellite), int(frequency)))
         if self._list_tracks({one[0]: float(np.median(recent[recent[:, 1] == one[0], 3])) for one in found}):
             self.run.write_tracks()
@@ -393,13 +349,16 @@ class Demo:
         self.rows.forget(last - self.settings.window_sec - step)
         return last
 
-    def close_day(self, day: date, live_counters: dict | None = None) -> None:
+    def close_day(self, day: date) -> None:
         end = utc_midnight(day.year, day.timetuple().tm_yday) + 86400.0
         self.run.record('status', 'replay_status', end, {
             'year': day.year, 'day_of_year': day.timetuple().tm_yday,
             'processed_epochs': self.rows.rows_read - self.day_rows,
             'cpu_sec': time.process_time() - self.run.cpu_started,
-            'track_signals': len(self.run.tracks), 'live': live_counters or {}})
+            'track_signals': len(self.run.tracks),
+            'live': {'rows_read': self.rows.rows_read,
+                     'rows_decimated': self.rows.rows_read - self.rows.rows_kept,
+                     'decimate_sec': self.settings.decimate_sec}})
         self.day_rows = self.rows.rows_read
         self.run.checkpoint(self.run.cursor, daily=day)
 
@@ -408,101 +367,65 @@ def _log(text: str) -> None:
     print(f'{datetime.now(timezone.utc):%H:%M:%S} {text}', file=sys.stderr, flush=True)
 
 
-def replay(args: argparse.Namespace, refl_code: Path, settings: Settings) -> int:
-    first = date(args.year, 1, 1) + timedelta(days=args.doy_start - 1)
-    year_end = args.year_end or args.year
-    last = date(year_end, 1, 1) + timedelta(days=(args.doy_end or args.doy_start) - 1)
-    rows = Rows(refl_code, settings, live=False)
-    run = Run(args.output_dir, settings, live=False)
-    demo = Demo(rows, run, settings)
-    run.first_day = run.first_day or first
-    reached = max(run.cursor, utc_midnight(first.year, first.timetuple().tm_yday))
-    day = max(first, day_of(reached))
-    while day <= last:
-        if day_file(refl_code, settings.station, day, live=False) is None and not args.allow_missing:
-            _log(f'no SNR file for {day}')
-            return 2
-        rows.read(day)
-        run.last_day = day
-        run.metadata()
-        end = utc_midnight(day.year, day.timetuple().tm_yday) + 86400.0
-        reached = demo.advance(reached, min(end, max(rows.newest, reached)) if day == last else end)
-        reached = max(reached, end if day < last else reached)
-        demo.close_day(day)
-        _log(f'{day} done, {demo.publishes} publishes')
-        day += timedelta(days=1)
-    run.metadata(finished=True)
-    run.close()
-    return 0
+def run(args: argparse.Namespace, settings: Settings) -> int:
+    """Read stream lines from standard input until it ends, publishing as time passes."""
+    rows = Rows(settings)
+    out = Run(args.output_dir, settings)
+    demo = Demo(rows, out, settings)
+    step = settings.output_interval_sec
+    #: The last instant published; nothing at or before it is published again.
+    reached = out.cursor
+    current: date | None = None
+    _log(f'{NAME} on {settings.station}: limits from {settings.source}')
 
+    def advance(until: float) -> None:
+        nonlocal reached, current
+        if reached == float('-inf'):
+            if not np.isfinite(rows.first):
+                return
+            # with no run to continue, the first publish has a whole window behind it
+            reached = rows.first + settings.window_sec - step
+            out.first_day = out.first_day or day_of(reached)
+        reached = demo.advance(reached, until)
+        if current is None:
+            current = day_of(reached)
+            out.last_day = current
+            out.metadata()
+        while current < day_of(reached):
+            demo.close_day(current)
+            current += timedelta(days=1)
+            out.last_day = current
+            out.metadata()
 
-def live(args: argparse.Namespace, refl_code: Path, settings: Settings) -> int:
-    rows = Rows(refl_code, settings, live=True)
-    run = Run(args.output_dir, settings, live=True)
-    demo = Demo(rows, run, settings)
-    stopping = []
-    for number in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(number, lambda *_: stopping.append(True))
-    today = day_of(time.time())
-    for back in range(int(np.ceil((BACKFILL_SEC + settings.window_sec) / 86400.0)), -1, -1):
-        rows.read(today - timedelta(days=back))
-    newest = rows.newest if np.isfinite(rows.newest) else time.time()
-    reached = max(run.cursor, newest - BACKFILL_SEC)
-    run.first_day = run.first_day or day_of(reached)
-    run.last_day = day_of(newest)
-    run.metadata()
-    _log(f'{NAME} on {settings.station}: limits from {settings.source}, fitting from '
-         f'{datetime.fromtimestamp(reached, timezone.utc):%Y-%m-%d %H:%M} UTC')
-    started = time.monotonic()
-    current = day_of(reached)
-    while not stopping:
-        today = day_of(time.time())
-        rows.read(today - timedelta(days=1))
-        rows.read(today)
-        rows.read(today + timedelta(days=1))
-        if np.isfinite(rows.newest):
-            reached = demo.advance(reached, rows.newest)
-            while current < day_of(reached):
-                run.last_day = current + timedelta(days=1)
-                demo.close_day(current, {'rows_read': rows.rows_read, 'decimate_sec': settings.decimate_sec})
-                current += timedelta(days=1)
-                run.metadata()
-        if args.max_runtime_sec and time.monotonic() - started > args.max_runtime_sec:
-            break
-        time.sleep(args.poll_sec)
-    run.metadata(finished=True)
-    run.close()
+    for line in sys.stdin:
+        fields = line.split()
+        if not fields:
+            continue
+        if fields[0] == 'time':
+            # no rows are arriving: publish that there is no estimate
+            if float(fields[1]) - rows.newest > 3 * step:
+                advance(float(fields[1]))
+            continue
+        try:
+            when = rows.take(fields)
+        except (ValueError, IndexError):
+            continue
+        if reached == float('-inf') or when >= (np.floor(reached / step) + 1) * step:
+            advance(when)
+    out.metadata(finished=True)
+    out.close()
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    modes = parser.add_subparsers(dest='mode', required=True)
-    for name in ('live', 'replay'):
-        mode = modes.add_parser(name)
-        mode.add_argument('station')
-        if name == 'replay':
-            mode.add_argument('year', type=int)
-            mode.add_argument('doy_start', type=int)
-            mode.add_argument('-doy_end', '--doy-end', type=int)
-            mode.add_argument('-year_end', '--year-end', type=int)
-            mode.add_argument('--allow-missing', action='store_true')
-            mode.add_argument('--resume', action='store_true')
-            mode.add_argument('--latitude', type=float)
-            mode.add_argument('--longitude', type=float)
-        else:
-            mode.add_argument('--resume-from', type=Path)
-            mode.add_argument('--poll-sec', type=float, default=5.0)
-            mode.add_argument('--max-runtime-sec', type=float)
-        mode.add_argument('--output-dir', type=Path, required=True)
-        mode.add_argument('--decimate-sec', type=int)
-        mode.add_argument('--debug', action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument('station')
+    parser.add_argument('--output-dir', type=Path, required=True)
+    parser.add_argument('--resume-from', type=Path,
+                        help='accepted and unused: the engine keeps its cursor in its own run directory')
     args = parser.parse_args(argv)
-    refl_code = Path(os.environ['REFL_CODE'])
-    settings = Settings.load(refl_code, args.station.lower())
-    if args.decimate_sec:
-        settings.decimate_sec = args.decimate_sec
-    return (live if args.mode == 'live' else replay)(args, refl_code, settings)
+    settings = Settings.load(Path(os.environ['REFL_CODE']), args.station.lower())
+    return run(args, settings)
 
 
 if __name__ == '__main__':

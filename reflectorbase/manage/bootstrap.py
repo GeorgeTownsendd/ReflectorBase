@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import subprocess
 import threading
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Iterable
 
-from .. import engines
+from .. import engines, feed
+from ..runs import read_checkpoint
 from . import live
 
 #: Lines of the engine's output kept to show.
@@ -35,16 +36,10 @@ def refuse_existing(run_dir: Path) -> None:
 class Processing:
     """The engine's replay of the days a download fetched, with progress read from its daily checkpoints."""
 
-    def __init__(self, run_dir: Path, station: str, refl_code: Path, debug: bool = True,
-                 latitude: float | None = None, longitude: float | None = None):
+    def __init__(self, run_dir: Path, station: str, refl_code: Path):
         self.run_dir = Path(run_dir)
         self.station = station.lower()
         self.refl_code = Path(refl_code)
-        self.debug = debug
-        # The station's position is passed to the replay, which otherwise asks
-        # UNR; UNR does not hold every station the explorer offers.
-        self.latitude = latitude
-        self.longitude = longitude
         self.days: list[tuple[int, int]] = []
         self.state = 'waiting'
         self.message = ''
@@ -55,18 +50,15 @@ class Processing:
 
     # -- the run -----------------------------------------------------------
 
-    def command(self, days: list[tuple[int, int]]) -> list[str]:
-        """The replay command for those days, with missing days allowed."""
-        (year, doy_start), (year_end, doy_end) = days[0], days[-1]
-        argv = [*engines.current().replay_command(), self.station, str(year), str(doy_start),
-                '-doy_end', str(doy_end)]
-        if year_end != year:
-            argv += ['-year_end', str(year_end)]
-        if self.latitude is not None and self.longitude is not None:
-            argv += ['--latitude', repr(float(self.latitude)),
-                     '--longitude', repr(float(self.longitude))]
-        return argv + ['--allow-missing', '--debug' if self.debug else '--no-debug',
-                       '--output-dir', str(self.run_dir)]
+    def command(self) -> list[str]:
+        return [*engines.current().run_command(), self.station, '--output-dir', str(self.run_dir)]
+
+    def _cursor(self) -> float:
+        """How far the run has got, from its checkpoint, or the beginning when it has none."""
+        try:
+            return float(read_checkpoint(self.run_dir / 'checkpoint.json.gz')['cursor']['event_time_ns']) / 1e9
+        except (OSError, ValueError, KeyError, TypeError):
+            return float('-inf')
 
     def run(self, days: Iterable[tuple[int, int]]) -> None:
         """Replay the days whose SNR arrived, failing when there are none or the run directory exists."""
@@ -78,7 +70,7 @@ class Processing:
         if self.run_dir.exists():
             return self._settle('failed', f'{self.run_dir} already exists')
         self.run_dir.parent.mkdir(parents=True, exist_ok=True)
-        self._replay(days, self.command(days))
+        self._replay(days)
 
     def extend(self, days: Iterable[tuple[int, int]]) -> None:
         """Carry the finished run on over later days, resuming from its checkpoint."""
@@ -87,23 +79,27 @@ class Processing:
             return
         with self.lock:
             self.days = [*self.days, *days]
-        self._replay(days, self.command(days) + ['--resume'])
+        self._replay(days)
 
-    def _replay(self, days: list[tuple[int, int]], command: list[str]) -> None:
+    def _replay(self, days: list[tuple[int, int]]) -> None:
+        """Run the engine with those days fed to it as a stream, from where the run has got to."""
         if self.cancelled.is_set():
             return self._settle('cancelled', 'stopped before the engine started')
         with self.lock:
             self.state = 'running'
         try:
             process = subprocess.Popen(
-                command, env=live.environment(self.refl_code), stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT, text=True, bufsize=1)
+                self.command(), env=live.environment(self.refl_code), stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
         except OSError as error:
             return self._settle('failed', f'{type(error).__name__}: {error}')
         with self.lock:
             self.process = process
         if self.cancelled.is_set():
             process.terminate()
+        rows = feed.Feed(self.refl_code, self.station, self._cursor())
+        dates = [date(year, 1, 1) + timedelta(days=doy - 1) for year, doy in days]
+        threading.Thread(target=feed.pump, args=(rows.replay(dates), process.stdin), daemon=True).start()
         for line in process.stdout:
             self._note(line)
         code = process.wait()
@@ -140,7 +136,6 @@ class Processing:
                 'run_dir': str(self.run_dir),
                 'total': len(self.days),
                 'processed': self.processed(),
-                'debug': self.debug,
                 'message': self.message,
                 'log': list(self.log),
             }

@@ -182,7 +182,7 @@ class LiveService:
         self._ensure_station_config(station)
         if not self._checkpoint_available(code):
             raise RuntimeError(f'{code} has no bootstrap checkpoint')
-        self.sessions.start(code, station.get('igs') or '', debug=True)
+        self.sessions.start(code, station.get('igs') or '')
         self._want(code, True)
         return self.snapshot(code)
 
@@ -305,8 +305,7 @@ class LiveService:
         start = stop - timedelta(days=(days or self.BOOTSTRAP_DAYS) - 1)
         code = station['code']
         job = self.downloads.bootstrap(code, station.get('igs') or '', start, stop,
-                                       debug=True, stream_after=True,
-                                       latitude=station.get('lat'), longitude=station.get('lon'),
+                                       stream_after=True,
                                        rate=rate, newest=self._newest_archive_day)
         with self.lock:
             self.starting.add(code)
@@ -323,7 +322,7 @@ class LiveService:
                 raise RuntimeError(job.message or f'bootstrap {job.state}')
             if replace_live:
                 self._retire_live(code)
-            self.sessions.start(code, station.get('igs') or '', debug=True)
+            self.sessions.start(code, station.get('igs') or '')
             self._want(code, True)
         except Exception as error:
             with self.lock:

@@ -2,16 +2,11 @@
   "name": "live-invsnr-demo",
   "title": "live-invsnr-demo",
   "version": "0.1.0",
-  "contract": 1,
+  "contract": 2,
   "bootstrap_days": 0,
-  "live": [
+  "history_hours": 33,
+  "run": [
     "{python}",
-    "{engine}/estimator/engine.py",
-    "live"
-  ],
-  "replay": [
-    "{python}",
-    "{engine}/estimator/engine.py",
-    "replay"
+    "{engine}/estimator/engine.py"
   ]
 }

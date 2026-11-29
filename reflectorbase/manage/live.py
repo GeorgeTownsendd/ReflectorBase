@@ -24,7 +24,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from .. import engines
+from .. import engines, feed
 from ..runs import read_checkpoint
 from ..viewer.evidence import span_text, stream_path, today_utc
 
@@ -221,8 +221,11 @@ class Child:
     which is also appended to ``log`` when one is given."""
 
     def __init__(self, name: str, command: list[str], env: dict[str, str],
-                 log: Path | None = None, heard: Callable[[str], None] | None = None):
+                 log: Path | None = None, heard: Callable[[str], None] | None = None,
+                 fed: bool = False):
         self.name = name
+        #: Whether the process is given a pipe to read its input from.
+        self.fed = fed
         self.command = command
         self.env = env
         self.log = log
@@ -235,6 +238,7 @@ class Child:
     def start(self) -> None:
         self.process = subprocess.Popen(
             self.command, env=self.env, stdout=subprocess.DEVNULL,
+            stdin=subprocess.PIPE if self.fed else None,
             stderr=subprocess.PIPE, text=True, bufsize=1)
         self.started_at = time.time()
         threading.Thread(target=self._read, daemon=True).start()
@@ -473,9 +477,7 @@ class Session:
     """One station followed live: the engine over the file ``stream2snr`` writes."""
 
     def __init__(self, station: str, igs: str, run_dir: Path, resume_from: Path | None,
-                 refl_code: Path, streams: Streams, *,
-                 debug: bool = True, poll_sec: float | None = None,
-                 decimate_sec: int | None = None, max_runtime_sec: float | None = None):
+                 refl_code: Path, streams: Streams):
         self.station = station.lower()
         self.igs = igs
         self.mountpoint = mountpoint_for(igs)
@@ -489,24 +491,26 @@ class Session:
         self.started_utc = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
         self.cancelled = threading.Event()
         self.lock = threading.Lock()
-        self.engine = Child('engine', self._engine_command(
-            debug, poll_sec, decimate_sec, max_runtime_sec), environment(self.refl_code),
-            log=self.run_dir / 'engine.log')
+        self.engine = Child('engine', self._engine_command(), environment(self.refl_code),
+                            log=self.run_dir / 'engine.log', fed=True)
 
     # -- the command -------------------------------------------------------
 
-    def _engine_command(self, debug: bool, poll_sec: float | None,
-                           decimate_sec: int | None, max_runtime_sec: float | None) -> list[str]:
-        argv = [*engines.current().live_command(), self.station, '--output-dir', str(self.run_dir)]
+    def _engine_command(self) -> list[str]:
+        argv = [*engines.current().run_command(), self.station, '--output-dir', str(self.run_dir)]
         if self.resume_from is not None:
             argv += ['--resume-from', str(self.resume_from)]
-        if poll_sec is not None:
-            argv += ['--poll-sec', str(poll_sec)]
-        if decimate_sec is not None:
-            argv += ['--decimate-sec', str(decimate_sec)]
-        if max_runtime_sec is not None:
-            argv += ['--max-runtime-sec', str(max_runtime_sec)]
-        return argv + ['--debug' if debug else '--no-debug']
+        return argv
+
+    def _feed_from(self) -> float:
+        """Where the engine's rows start: its cursor, or now, less the history it asks for."""
+        cursor = time.time()
+        if self.resume_from is not None:
+            try:
+                cursor = float(read_checkpoint(self.resume_from)['cursor']['event_time_ns']) / 1e9
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+        return cursor - engines.current().history_hours * 3600.0
 
     def snr_path(self) -> Path:
         day = today_utc()
@@ -531,6 +535,9 @@ class Session:
         if not self._wait_for_stream():
             return
         self.engine.start()
+        rows = feed.Feed(self.refl_code, self.station, self._feed_from())
+        threading.Thread(target=feed.pump, daemon=True,
+                         args=(rows.follow(self.cancelled), self.engine.process.stdin)).start()
         with self.lock:
             self.state = 'running'
         while not self.cancelled.wait(WATCH_INTERVAL_SEC):
@@ -602,7 +609,7 @@ def _engine_commands() -> list[tuple[int, list[str]]]:
         except OSError:  # it exited while we were looking
             continue
         words = [one.decode('utf-8', 'replace') for one in argv if one]
-        if engines.current().live_station(words) is not None:
+        if engines.current().station_of(words) is not None:
             found.append((int(entry.name), words))
     return found
 
@@ -623,7 +630,7 @@ def streaming_stations(runs_root: Path) -> set[str]:
     found: set[str] = set()
     for _, words in _engine_commands():
         if any(one.startswith(inside) for one in words):
-            found.add(engines.current().live_station(words))
+            found.add(engines.current().station_of(words))
     return found
 
 
@@ -643,8 +650,7 @@ class LiveSessions:
         self.sessions: dict[str, Session] = {}
         self.lock = threading.Lock()
 
-    def start(self, station: str, igs: str, *, run: str | None = None,
-              debug: bool = True, **options: Any) -> Session:
+    def start(self, station: str, igs: str, *, run: str | None = None) -> Session:
         station = station.lower()
         with self.lock:
             held = self.sessions.get(station)
@@ -671,7 +677,7 @@ class LiveSessions:
             run_dir = (Path(self.runs_root) / run_name(station) if resume is None
                        else live_run_dir(self.runs_root, station, resume))
             session = Session(station, igs, run_dir, resume,
-                              self.refl_code, self.streams, debug=debug, **options)
+                              self.refl_code, self.streams)
             self.sessions[station] = session
         threading.Thread(target=session.run, daemon=True).start()
         return session
