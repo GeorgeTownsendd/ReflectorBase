@@ -1,0 +1,918 @@
+{
+ "schema_version": 5,
+ "generated_utc": "2026-11-29T04:24:07Z",
+ "sources": {
+  "psmsl": {
+   "url": "https://psmsl.org/data/gnssir/data/sites.json",
+   "sites": 400,
+   "note": "the table page renders in JavaScript; this JSON is its source"
+  },
+  "caster": {
+   "url": "https://ntrip.data.gnss.ga.gov.au/",
+   "streams": 946,
+   "note": "the mountpoints it broadcasts now, which is what a bootstrap can hand over to"
+  },
+  "psmsl_sites": {
+   "url": "https://psmsl.org/data/gnssir/site.php?id={id}",
+   "heights": 38,
+   "note": "the reflector height each site page states, which decides whether 30 s can resolve it"
+  }
+ },
+ "grouping": "AUS",
+ "counts": {
+  "psmsl_sites": 400,
+  "grouping_sites": 38,
+  "stations": 25,
+  "caster_streams": 946,
+  "bootstrappable": 25,
+  "reflector_heights": 38,
+  "high_rate_required": 4
+ },
+ "stations": [
+  {
+   "ntrip": {
+    "mountpoint": "BOWN00AUS0",
+    "streaming": true,
+    "identifier": "Bowen (QLD)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 8.389,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": true
+   },
+   "code": "bown",
+   "name": "Bowen",
+   "igs": "BOWN00AUS",
+   "country": "AUS",
+   "lat": -20.0225,
+   "lon": 148.2514,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "BPTG00AUS0",
+    "streaming": true,
+    "identifier": "Bundaberg (QLD)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 5.563,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": false
+   },
+   "code": "bptg",
+   "name": "Bundaberg Port",
+   "igs": "BPTG00AUS",
+   "country": "AUS",
+   "lat": -24.770165,
+   "lon": 152.381803,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "BUR200AUS0",
+    "streaming": true,
+    "identifier": "Burnie (TAS)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 5.478,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": false
+   },
+   "code": "bur2",
+   "name": "Burnie",
+   "igs": "BUR200AUS",
+   "country": "AUS",
+   "lat": -41.05007,
+   "lon": 145.91485,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "CKTN00AUS0",
+    "streaming": true,
+    "identifier": "Cooktown (QLD)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 7.372,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": false
+   },
+   "code": "cktn",
+   "name": "Cooktown",
+   "igs": "CKTN00AUS",
+   "country": "AUS",
+   "lat": -15.4595,
+   "lon": 145.2498,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [
+    "SONEL"
+   ],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "CLUM00AUS0",
+    "streaming": true,
+    "identifier": "Mission Beach (QLD)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 8.266,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": true
+   },
+   "code": "clum",
+   "name": "Clump Point",
+   "igs": "CLUM00AUS",
+   "country": "AUS",
+   "lat": -17.850212,
+   "lon": 146.106744,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "CPTG00AUS0",
+    "streaming": true,
+    "identifier": "Cairns (QLD)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 7.384,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": false
+   },
+   "code": "cptg",
+   "name": "Cairns",
+   "igs": "CPTG00AUS",
+   "country": "AUS",
+   "lat": -16.930505,
+   "lon": 145.779799,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "FGHD00AUS0",
+    "streaming": true,
+    "identifier": "Fingal Head (NSW)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 11.282,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": true,
+    "marginal": false
+   },
+   "code": "fghd",
+   "name": "Fingal Head",
+   "igs": "FGHD00AUS",
+   "country": "AUS",
+   "lat": -28.1717118,
+   "lon": 153.5587745,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "FLND00AUS0",
+    "streaming": true,
+    "identifier": "Flinders Island (TAS)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 6.317,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": false
+   },
+   "code": "flnd",
+   "name": "Flinders Island",
+   "igs": "FLND00AUS",
+   "country": "AUS",
+   "lat": -40.2144,
+   "lon": 148.2416,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [
+    "SONEL"
+   ],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "FTD200AUS0",
+    "streaming": true,
+    "identifier": "Sydney Harbour (NSW)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 5.823,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": false
+   },
+   "code": "ftd2",
+   "name": "Fort Denison 2",
+   "igs": "FTD200AUS",
+   "country": "AUS",
+   "lat": -33.855084,
+   "lon": 151.22551,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [
+    "SONEL"
+   ],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "IAMA00AUS0",
+    "streaming": true,
+    "identifier": "Iama Island(QLD)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 6.455,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": false
+   },
+   "code": "iama",
+   "name": "Iama Island",
+   "igs": "IAMA00AUS",
+   "country": "AUS",
+   "lat": -9.89916,
+   "lon": 142.765994,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [
+    "SONEL"
+   ],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "KARU00AUS0",
+    "streaming": true,
+    "identifier": "Karumba (QLD)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 9.08,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": true
+   },
+   "code": "karu",
+   "name": "Karumba",
+   "igs": "KARU00AUS",
+   "country": "AUS",
+   "lat": -17.48702,
+   "lon": 140.835512,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "KUBN00AUS0",
+    "streaming": true,
+    "identifier": "Kubin(QLD)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 5.916,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": false
+   },
+   "code": "kubn",
+   "name": "Kubin",
+   "igs": "KUBN00AUS",
+   "country": "AUS",
+   "lat": -10.236083,
+   "lon": 142.214461,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [
+    "SONEL"
+   ],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "MLBA00AUS0",
+    "streaming": true,
+    "identifier": "Mooloolaba (QLD)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 6.888,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": false
+   },
+   "code": "mlba",
+   "name": "Mooloolaba",
+   "igs": "MLBA00AUS",
+   "country": "AUS",
+   "lat": -26.68425,
+   "lon": 153.133346,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "MNIS00AUS0",
+    "streaming": true,
+    "identifier": "Mornington Island(QLD)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 8.475,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": true
+   },
+   "code": "mnis",
+   "name": "Mornington Island",
+   "igs": "MNIS00AUS",
+   "country": "AUS",
+   "lat": -16.667811,
+   "lon": 139.170597,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "NEWE00AUS0",
+    "streaming": true,
+    "identifier": "Newcastle East (NSW)",
+    "format": "RTCM 3.2",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 4.492,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": false
+   },
+   "code": "newe",
+   "name": "Newcastle",
+   "igs": "NEWE00AUS",
+   "country": "AUS",
+   "lat": -32.92397,
+   "lon": 151.78875,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "NOSA00AUS0",
+    "streaming": true,
+    "identifier": "Noosa Heads(QLD)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 6.114,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": false
+   },
+   "code": "nosa",
+   "name": "Noosa",
+   "igs": "NOSA00AUS",
+   "country": "AUS",
+   "lat": -26.383,
+   "lon": 153.0802,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "PBOT00AUS0",
+    "streaming": true,
+    "identifier": "Port Botant (NSW)",
+    "format": "RTCM 3.2",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 12.301,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": true,
+    "marginal": false
+   },
+   "code": "pbot",
+   "name": "Port Botany",
+   "igs": "PBOT00AUS",
+   "country": "AUS",
+   "lat": -33.97402221054161,
+   "lon": 151.2120566301021,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "PMCV00AUS0",
+    "streaming": true,
+    "identifier": "Palm Cove (QLD)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 7.503,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": false
+   },
+   "code": "pmcv",
+   "name": "Palm Cove",
+   "igs": "PMCV00AUS",
+   "country": "AUS",
+   "lat": -16.7398,
+   "lon": 145.6727,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "PTKL00AUS0",
+    "streaming": true,
+    "identifier": "Port Kembla (NSW)",
+    "format": "RTCM 3.2",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 13.941,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": true,
+    "marginal": false
+   },
+   "code": "ptkl",
+   "name": "Port Kembla",
+   "igs": "PTKL00AUS",
+   "country": "AUS",
+   "lat": -34.47554414268242,
+   "lon": 150.9136993626756,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "PTLD00AUS0",
+    "streaming": true,
+    "identifier": "Portland (VIC)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 4.464,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": false
+   },
+   "code": "ptld",
+   "name": "Portland",
+   "igs": "PTLD00AUS",
+   "country": "AUS",
+   "lat": -38.3444,
+   "lon": 141.61347,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "PTLM00AUS0",
+    "streaming": true,
+    "identifier": "Port Alma (QLD)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 9.5,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": true
+   },
+   "code": "ptlm",
+   "name": "Port Alma",
+   "igs": "PTLM00AUS",
+   "country": "AUS",
+   "lat": -23.5841,
+   "lon": 150.8625,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "RSBY00AUS0",
+    "streaming": true,
+    "identifier": "Roslyn Bay (QLD)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 7.006,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": false
+   },
+   "code": "rsby",
+   "name": "Rosslyn Bay",
+   "igs": "RSBY00AUS",
+   "country": "AUS",
+   "lat": -23.16098551899459,
+   "lon": 150.7900843930441,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "SPBY00AUS0",
+    "streaming": true,
+    "identifier": "Spring Bay (TAS)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 4.712,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": false
+   },
+   "code": "spby",
+   "name": "Spring Bay",
+   "igs": "SPBY00AUS",
+   "country": "AUS",
+   "lat": -42.54645,
+   "lon": 147.93085,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "TPTG00AUS0",
+    "streaming": true,
+    "identifier": "Townsville (QLD)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 10.193,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": true,
+    "marginal": false
+   },
+   "code": "tptg",
+   "name": "Townsville",
+   "igs": "TPTG00AUS",
+   "country": "AUS",
+   "lat": -19.245409,
+   "lon": 146.836971,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [],
+   "flag": 1,
+   "status": "good"
+  },
+  {
+   "ntrip": {
+    "mountpoint": "WEIA00AUS0",
+    "streaming": true,
+    "identifier": "Weipa (QLD)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": [
+     "GPS",
+     "GLO",
+     "GAL",
+     "BDS",
+     "QZS"
+    ]
+   },
+   "bootstrappable": true,
+   "reflector_height_m": 7.182,
+   "sampling": {
+    "rate_s": 30,
+    "max_resolvable_rh_m": 10.1,
+    "high_rate_required": false,
+    "marginal": false
+   },
+   "code": "weia",
+   "name": "Weipa",
+   "igs": "WEIA00AUS",
+   "country": "AUS",
+   "lat": -12.668365,
+   "lon": 141.8623791,
+   "grouping": "AUS",
+   "provider": "Geoscience Australia",
+   "alternative_providers": [],
+   "flag": 1,
+   "status": "good"
+  }
+ ]
+}

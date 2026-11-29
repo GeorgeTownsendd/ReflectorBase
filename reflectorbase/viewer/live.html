@@ -1,0 +1,2198 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Live Viewer</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/vendor/uPlot.min.css">
+<link rel="stylesheet" href="/vendor/leaflet.css">
+<script src="/vendor/uPlot.iife.min.js"></script>
+<script src="/vendor/leaflet.js"></script>
+<style>
+  :root {
+    --ink: #16181d; --dim: #6b7280; --line: #dfe3e8; --bg: #ffffff; --panel: #fafbfc;
+    --edge: #1f6feb; --lagged: #1a7f37; --bad: #cf222e; --warn: #bf8700;
+    --paths: #7c3aed; --tracks: #0f766e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+         color: var(--ink); background: var(--bg); }
+  header { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: baseline;
+           padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 14px; margin: 0; font-weight: 650; letter-spacing: .02em; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; }
+  nav a { font-size: 12px; color: var(--dim); text-decoration: none; padding: 3px 9px;
+          border: 1px solid var(--line); border-radius: 5px; background: #fff; }
+  nav a:hover { background: var(--panel); color: var(--ink); text-decoration: none; }
+  nav a.on { color: var(--edge); border-color: #bcd4f7; background: #f2f7ff; font-weight: 600; }
+  select, button, input[type=number] { font: inherit; padding: 3px 7px; border: 1px solid var(--line);
+                   border-radius: 5px; background: #fff; color: inherit; }
+  button { cursor: pointer; }
+  button:hover { background: var(--panel); }
+  button[disabled] { color: var(--dim); background: var(--panel); cursor: not-allowed; }
+  /* One line per data source. */
+  #credits { padding: 10px 14px 14px; color: var(--dim); font-size: 11px; }
+  #credits .heading { margin-bottom: 3px; font-size: 10px; letter-spacing: .06em;
+                      text-transform: uppercase; color: #9aa3ad; }
+  #credits .lines { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; }
+  #credits b { font-weight: 600; color: var(--ink); }
+  #credits a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); }
+  /* Notes that need acting on, under the header; hidden while there are none. */
+  #notes { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 14px;
+           border-bottom: 1px solid var(--line); background: var(--panel); }
+  #notes[hidden] { display: none; }
+  .note { font: 11px/1.5 ui-monospace, Menlo, monospace; border-left: 3px solid var(--line);
+          background: #fff; border-radius: 3px; padding: 2px 8px; }
+  .note.warn { border-left-color: var(--warn); }
+  .note.bad { border-left-color: var(--bad); color: var(--bad); }
+  /* The clock and the live button sit at the right of the header. */
+  #timectl { margin-left: auto; display: inline-flex; flex-wrap: wrap; gap: 8px;
+             align-items: center; }
+  #series-note { color: var(--bad); font-size: 11px; }
+  #clock { display: inline-flex; align-items: center; gap: 8px; padding: 2px 3px 2px 8px;
+           border: 1px solid var(--line); border-radius: 5px; background: #fff;
+           font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
+  /* A small switch, sized to sit inside the clock or a plot header. */
+  .segmented.mini button { padding: 0 6px; font-size: 10px; line-height: 17px; }
+  .phead-right { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+  #live[aria-pressed="true"] { background: #fff; border-color: var(--line); color: var(--ink);
+                               font-weight: 600; }
+  #live .dot { display: inline-block; width: 7px; height: 7px; margin-right: 5px;
+               border-radius: 50%; background: var(--bad); vertical-align: 1px; }
+  #live[aria-pressed="true"] .dot { animation: pulse 2s ease-in-out infinite; }
+  #live.reading .dot { opacity: .35; animation: none; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  #charts { padding: 4px 4px 4px 0; }
+  .panel { position: relative; }
+  .phead { display: flex; align-items: center; gap: 8px; padding: 6px 8px 2px 62px;
+           font-size: 11px; color: var(--dim); }
+  .phead .name { font-weight: 600; color: var(--ink); cursor: pointer; user-select: none; }
+  .phead .name .caret { display: inline-block; width: 1.2em; margin-left: -1.2em; color: var(--dim); }
+  .phead-note { color: var(--dim); font-size: 11px; }
+  /* The plot's key values, inline in its header: a stripe in the line's colour,
+     a small label, the value, and how old it is or when it holds. */
+  .tiles { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: 6px; }
+  .tile { display: inline-flex; align-items: baseline; gap: 6px; padding: 1px 8px 1px 6px;
+          border: 1px solid var(--line); border-left: 3px solid; border-radius: 4px;
+          background: #fff; white-space: nowrap; }
+  .tile .tl { font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+              color: var(--dim); }
+  .tile b { font: 600 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); }
+  .tile .ts { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim); }
+  /* A faint rule sets the lagged tile apart, since its value is for an earlier instant. */
+  .tile.apart { position: relative; margin-left: 13px; }
+  .tile.apart::before { content: ''; position: absolute; left: -11px; top: 2px; bottom: 2px;
+                        border-left: 1px solid var(--line); }
+  .tile.warn { background: #fff8e6; }
+  .tile.warn .ts { color: var(--warn); }
+  .tile.bad { background: #fff1f1; }
+  .tile.bad .ts { color: var(--bad); }
+  .yreset { padding: 0 7px; font-size: 11px; line-height: 17px; }
+  .u-legend { font: 13px ui-monospace, Menlo, monospace; }
+  .u-legend .u-marker { width: 24px; height: 0; border-width: 3px 0 0 0 !important;
+                       background: none !important; border-radius: 0; }
+  .u-legend th { background: none; border: 0; }
+  .u-legend td { border: 0; }
+
+  /* the bottom row: tables on the left, the Fresnel map on the right */
+  #bottom { display: grid; gap: 12px; padding: 10px 14px 4px;
+            grid-template-columns: minmax(320px, 1.4fr) minmax(360px, 520px);
+            border-top: 1px solid var(--line); }
+  @media (max-width: 900px) { #bottom { grid-template-columns: 1fr; } }
+  #bleft, #bright { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  /* The tracks card runs down to the foot of the Fresnel card beside it and
+     scrolls within that height rather than growing past it. */
+  #bleft > .card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #bleft > .card > .body { flex: 1; min-height: 0; overflow-y: auto; padding-top: 0; }
+  #ftracks table.ftable thead th { position: sticky; top: 0; z-index: 1;
+                                   background: #fff; padding-top: 8px; }
+  @media (min-width: 901px) { #bleft { contain: size; } }
+  .card { border: 1px solid var(--line); border-radius: 6px; background: #fff; min-width: 0; }
+  .card > h2 { font-size: 12px; margin: 0; font-weight: 650; padding: 7px 10px;
+               border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap;
+               gap: 8px; align-items: center; }
+  .card > h2 .sub { font-weight: 400; color: var(--dim); font-size: 11px; }
+  .card > h2 .spacer { margin-left: auto; }
+  .card .body { padding: 8px 10px; }
+  .banner { padding: 6px 10px; font-size: 11px; border-bottom: 1px solid #f0dcae;
+            background: #fffaef; color: var(--warn); }
+  .banner.bad { border-bottom-color: #f3c2c6; background: #fff5f5; color: var(--bad); }
+  #map { aspect-ratio: 1 / 1; min-height: 360px; max-height: 560px;
+         background: var(--panel); }
+  .leaflet-container { font: inherit; background: var(--panel); }
+  .leaflet-container .leaflet-control-attribution { font-size: 8.5px; }
+  .flegend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 7px 10px;
+             border-top: 1px solid var(--line); color: var(--dim); font-size: 11px; }
+  .swatch { display: inline-block; width: 14px; height: 9px; margin-right: 4px;
+            vertical-align: -1px; border-radius: 2px; }
+  .swatch.active { background: rgba(31,111,235,.45); border: 1.5px solid #1f6feb; }
+  .swatch.visible { background: none; border: 1.5px solid #8b93a1; }
+  .northarrow { background: rgba(255,255,255,.82); border: 1px solid var(--line);
+                border-radius: 4px; padding: 2px 5px 1px; text-align: center;
+                font: 10px ui-monospace, Menlo, monospace; color: var(--ink); line-height: 1; }
+  .northarrow svg { display: block; margin: 0 auto 1px; }
+  .ringlab { background: none; border: 0; box-shadow: none; padding: 0;
+             font: 10px ui-monospace, Menlo, monospace; color: #4b5563; }
+  .ringlab::before { display: none; }
+  /* Fixed widths: a cell that outgrows its column is clipped, not spilled. */
+  table.ftable { border-collapse: collapse; width: 100%; font-size: 11px;
+                 table-layout: fixed; }
+  table.ftable th { text-align: left; font-weight: 500; color: var(--dim);
+                    padding: 2px 8px 4px 0; border-bottom: 1px solid var(--line); }
+  table.ftable td { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+                    padding: 2px 8px 2px 0; border-bottom: 1px solid #f1f3f5;
+                    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .band { display: inline-block; margin-right: 3px; padding: 0 3px; border-radius: 3px;
+          font: 10px ui-monospace, Menlo, monospace; line-height: 13px; cursor: help; }
+  .band.in { background: rgba(26,127,55,.13); border: 1px solid var(--lagged);
+             color: var(--lagged); }
+  .band.out { background: rgba(207,34,46,.09); border: 1px solid var(--bad);
+              color: var(--bad); }
+  .constellation { display: inline-block; width: 15px; margin-right: 4px; border-radius: 3px;
+                   border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+                   text-align: center; font: 600 10px ui-monospace, Menlo, monospace;
+                   line-height: 13px; cursor: default; }
+  .sat-number { display: inline-block; width: 3ch; text-align: right; }
+  /* Fixed and click-through, so the card never takes the pointer from the band under it. */
+  #bandcard { position: fixed; z-index: 1200; background: var(--bg); padding: 6px 8px;
+              border: 1px solid var(--line); border-radius: 5px; pointer-events: none;
+              box-shadow: 0 4px 14px rgba(0,0,0,.12); color: var(--dim);
+              font: 10px ui-monospace, Menlo, monospace; }
+  #bandcard b { color: var(--ink); font-weight: 600; }
+  #bandcard canvas { display: block; margin: 4px 0 2px; }
+  #bcfoot { color: var(--dim); }
+  /* Dimmed while the card shows a cached answer. */
+  #bandcard.stale canvas, #bandcard.stale #bcmid { opacity: .5; }
+  #bcmid { margin-top: 4px; border-top: 1px solid var(--line); padding-top: 4px; }
+  .arc-activity { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
+  .arc-activity-label { margin-right: 3px; color: var(--dim); }
+  .arc-cell { width: 12px; height: 12px; border: 1px solid rgba(31,35,40,.12);
+              border-radius: 2px; box-sizing: border-box; }
+  .arc-cell.empty { background: var(--line); }
+  .arc-cell.good { background: #2da44e; }
+  .arc-cell.bad { background: #cf222e; }
+  .dir { display: inline-block; width: .9em; margin-left: 2px; text-align: center;
+         color: var(--dim); font-size: 15px; line-height: 11px; vertical-align: -2px; }
+  .dir.up { color: var(--lagged); }
+  .dir.down { color: var(--warn); }
+  .dir.cw { color: var(--paths); }
+  .dir.acw { color: var(--tracks); }
+  table.ftable tr.visible td { color: var(--dim); }
+  /* A section's heading strip; clicking it folds the section. */
+  table.ftable tr.section th { padding: 5px 0 3px; border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line); background: var(--panel); color: var(--dim);
+    font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+    cursor: pointer; user-select: none; }
+  table.ftable tr.section th .caret { display: inline-block; width: 1.4em; text-align: center; }
+  table.ftable tr.section th .n { margin-left: 6px; font-weight: 400; letter-spacing: 0;
+                                  text-transform: none; }
+  table.ftable tbody.collapsed tr:not(.section) { display: none; }
+  table.ftable tr.undrawn td { background: #fcfcfd; }
+  table.ftable tr.map-hover td { background: #fff3b0; }
+  .mark { display: inline-block; width: 8px; height: 8px; border-radius: 2px;
+          margin-right: 5px; vertical-align: -1px; }
+  .mark.active { background: #1f6feb; }
+  .mark.visible { background: none; border: 1.5px solid #8b93a1; }
+  .mark.waiting { border-style: dashed; }
+  .empty { color: var(--dim); font-size: 11px; padding: 2px 0; }
+  #bootstrap-controls { display: inline-flex; align-items: center; gap: 5px; }
+  #bootstrap-controls[hidden], #bootstrap-progress[hidden] { display: none; }
+  #bootstrap-progress { display: inline-flex; align-items: center; gap: 8px; }
+  #bootstrap-progress progress { width: min(280px, 35vw); height: 9px; }
+  #bootstrap-label { color: var(--dim); font-size: 11px; }
+  #bootstrap-days { width: 110px; }
+  #bootstrap-days-label { color: var(--dim); font-size: 11px; min-width: 52px; }
+  /* An unfilled SVG path takes the pointer only on its stroke by default, so a
+     zone takes it over its inside too. The range rings keep the default, or
+     they would take the pointer from everything they enclose. */
+  #map path.zone { pointer-events: all; }
+  /* Buttons joined into one control. */
+  .segmented { display: inline-flex; }
+  .segmented button { border-radius: 0; margin-left: -1px; }
+  .segmented button:first-child { border-radius: 5px 0 0 5px; margin-left: 0; }
+  .segmented button:last-child { border-radius: 0 5px 5px 0; }
+  /* A toggle is dim when off and filled when on. */
+  button[aria-pressed] { color: var(--dim); }
+  button[aria-pressed="true"] { background: var(--edge); border-color: var(--edge);
+                                color: #fff; font-weight: 600; }
+  /* Shown alone for a station with nothing published yet. The [hidden] rule
+     below is needed because the grid display on #bottom outranks the attribute. */
+  #starting { padding: 90px 20px; text-align: center; color: var(--dim); font-size: 15px; }
+  /* The page is dimmed while the server cannot be reached, since nothing on it
+     is current. */
+  body.offline #charts, body.offline #bottom, body.offline #starting { opacity: .35; }
+  #offline { display: none; padding: 7px 14px; font-size: 12px; font-weight: 600;
+             color: #fff; background: var(--bad); }
+  body.offline #offline { display: block; }
+  #bottom[hidden], #charts[hidden], #starting[hidden] { display: none; }
+</style>
+
+<header>
+  <h1>ReflectorBase</h1>
+  <nav>
+    <a href="/stations">Stations</a>
+    <a href="/live" class="on">Live Viewer</a>
+  </nav>
+  <select id="station"></select>
+  <span id="bootstrap-controls" hidden>
+    <span>bootstrap</span>
+    <button id="bootstrap-low" title="30-second GA archive; about 60 files">low rate</button>
+    <button id="bootstrap-high" title="1-second GA archive; 96 files per day and much larger">high rate</button>
+    <input id="bootstrap-days" type="range" min="30" max="365" step="5" value="60"
+           title="how many days of archive the bootstrap replays before streaming">
+    <span id="bootstrap-days-label">60 days</span>
+  </span>
+  <button id="start">start streaming</button>
+  <button id="stop">stop</button>
+  <span id="bootstrap-progress" hidden>
+    <progress id="bootstrap-bar" max="1" value="0"></progress>
+    <span id="bootstrap-label"></span>
+  </span>
+  <span id="timectl">
+    <span id="series-note"></span>
+    <span id="engine" title="the engine this instance runs" style="font-size:12px;color:var(--dim)"></span>
+    <span id="clock"><span id="clock-time"></span>
+      <span class="segmented mini" id="zone" role="group" aria-label="time zone">
+        <button data-zone="utc" title="show every time in UTC">UTC</button>
+        <button data-zone="local" title="show every time in this computer's time zone"></button>
+      </span>
+    </span>
+    <button id="live"></button>
+  </span>
+</header>
+<div id="offline"></div>
+<div id="notes" hidden></div>
+<div id="starting" hidden>starting engine... this will take a few minutes</div>
+<div id="charts"></div>
+<div id="bottom">
+  <div id="bleft">
+    <section class="card">
+      <h2>tracks <span class="sub" id="ftcount"></span></h2>
+      <div class="body"><div id="ftracks"></div></div>
+    </section>
+  </div>
+  <div id="bright">
+    <section class="card">
+      <h2>Fresnel zones
+        <span class="spacer"></span>
+        <span class="segmented" id="f-show" role="group" aria-label="zones drawn">
+          <button data-show="active" title="draw the zones of the satellites feeding the estimate">active</button>
+          <button data-show="all" title="draw the zones of every satellite in view">all in view</button>
+        </span>
+        <button id="f-recentre" title="centre the map on the antenna again">recentre</button>
+      </h2>
+      <div class="banner" id="fbanner" hidden></div>
+      <div id="map"></div>
+      <div class="flegend" id="flegend"></div>
+    </section>
+  </div>
+</div>
+<div id="bandcard" hidden>
+  <div id="bchead"></div>
+  <canvas id="bandplot"></canvas>
+  <div id="bcfoot"></div>
+  <div id="bcmid">
+    <div id="bcactivity"></div>
+  </div>
+</div>
+<footer id="credits"></footer>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const COLOR = { gauge: '#000000', edge: '#1f6feb', lagged: '#1a7f37', dim: '#6b7280' };
+const SYNC = uPlot.sync('live');
+const TICK_MS = 3000;
+
+const state = {
+  offline: null,
+  station: '', stations: [], run: null, health: null, series: null, now: 0, span: [0, 1], view: [0, 1],
+  windowSec: 21600, autoWindow: true, dataStart: null, follow: true, charts: [], yRange: {}, signature: null, dragKey: null,
+  plots: { hidden: {}, folded: {} }, zone: 'local',
+  seq: 0, pending: 0, timer: null, refusal: '',
+};
+
+// ---------------------------------------------------------------- utilities
+
+const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
+const pad = (n, w = 2) => String(n).padStart(w, '0');
+//: localStorage key for the chosen time zone, which is local unless UTC was chosen.
+const ZONE_KEY = 'gnssrefl-live-zone';
+
+function rememberedZone() {
+  try { return localStorage.getItem(ZONE_KEY) === 'utc' ? 'utc' : 'local'; }
+  catch (error) { return 'local'; }
+}
+
+/** An instant's parts in the zone the page is showing. */
+function partsOf(seconds) {
+  const d = new Date(seconds * 1000);
+  const utc = state.zone !== 'local';
+  return {
+    year: utc ? d.getUTCFullYear() : d.getFullYear(),
+    month: utc ? d.getUTCMonth() : d.getMonth(),
+    date: utc ? d.getUTCDate() : d.getDate(),
+    day: utc ? d.getUTCDay() : d.getDay(),
+    hours: utc ? d.getUTCHours() : d.getHours(),
+    minutes: utc ? d.getUTCMinutes() : d.getMinutes(),
+    seconds: utc ? d.getUTCSeconds() : d.getSeconds(),
+  };
+}
+
+/** This computer's time zone, by its short name. */
+function localZoneName() {
+  const named = new Intl.DateTimeFormat([], { timeZoneName: 'short' })
+    .formatToParts(new Date()).find((part) => part.type === 'timeZoneName');
+  return named ? named.value : 'local';
+}
+
+function fmtTime(seconds, precise) {
+  const p = partsOf(seconds);
+  return `${p.year}-${pad(p.month + 1)}-${pad(p.date)} ${pad(p.hours)}:${pad(p.minutes)}` +
+         (precise ? `:${pad(p.seconds)}` : '');
+}
+/** A span of seconds as minutes:seconds; minutes run past sixty rather than rolling into hours. */
+function fmtSpan(seconds) {
+  if (seconds === null || seconds === undefined || !isFinite(seconds)) return '—';
+  const whole = Math.max(0, Math.round(seconds));
+  return Math.floor(whole / 60) + ':' + String(whole % 60).padStart(2, '0');
+}
+
+const num = (v, d = 2) => (v === null || v === undefined || !isFinite(v)) ? '—' : v.toFixed(d);
+
+async function getJSON(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  return response.json();
+}
+async function post(url, body) {
+  const response = await fetch(url, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {}),
+  });
+  const text = await response.text();
+  if (!response.ok) throw new Error(text.replace(/<[^>]*>/g, ' ').trim() || String(response.status));
+  return JSON.parse(text);
+}
+/** Water level relative to the antenna in metres: the negated reflector height. */
+const levelOf = (heights) => heights.map((h) => (h === null || h === undefined) ? h : -h);
+
+// ---------------------------------------------------------------- y control
+
+function lockedY(key) { return state.yRange[key] || null; }
+
+function setY(key, min, max) {
+  if (!(isFinite(min) && isFinite(max)) || min === max) return;
+  state.yRange[key] = [Math.min(min, max), Math.max(min, max)];
+  const entry = state.charts.find((c) => c.key === key);
+  if (entry) entry.chart.setScale('y', { min: state.yRange[key][0], max: state.yRange[key][1] });
+  paintY(key);
+}
+
+function autoY(key) {
+  delete state.yRange[key];
+  const entry = state.charts.find((c) => c.key === key);
+  if (entry) entry.chart.setData(entry.chart.data, true);
+  paintY(key);
+}
+
+/** Show a plot's reset button only while a zoom holds its y range. */
+function paintY(key) {
+  const entry = state.charts.find((c) => c.key === key);
+  if (entry) entry.reset.hidden = !lockedY(key);
+}
+
+// ------------------------------------------------------------------ plugins
+
+/** Ctrl-wheel zooms time, shift-wheel zooms the value axis, shift-drag pans
+    time and double-click returns to following with y fitted. A plain wheel
+    scrolls the page, because zooming stops the view following now. */
+function navigation(key) {
+  return { hooks: { ready: [(u) => {
+    const over = u.over;
+    over.addEventListener('mousedown', () => { state.dragKey = key; }, true);
+    over.addEventListener('wheel', (event) => {
+      if (!(event.ctrlKey || event.metaKey || event.shiftKey)) return;
+      event.preventDefault();
+      const rect = over.getBoundingClientRect();
+      const factor = Math.exp(event.deltaY * 0.0016);
+      if (event.shiftKey) {
+        const at = u.posToVal(event.clientY - rect.top, 'y');
+        const { min, max } = u.scales.y;
+        setY(key, at - (at - min) * factor, at + (max - at) * factor);
+        return;
+      }
+      const at = u.posToVal(event.clientX - rect.left, 'x');
+      const { min, max } = u.scales.x;
+      setView(at - (at - min) * factor, at + (max - at) * factor, true);
+    }, { passive: false });
+    over.addEventListener('mousedown', (event) => {
+      if (!event.shiftKey) return;
+      event.stopPropagation();
+      const rect = over.getBoundingClientRect();
+      const from = u.posToVal(event.clientX - rect.left, 'x');
+      const { min, max } = u.scales.x;
+      const move = (moved) => {
+        const at = u.posToVal(moved.clientX - rect.left, 'x');
+        setView(min - (at - from), max - (at - from), true);
+      };
+      const up = () => { window.removeEventListener('mousemove', move);
+                         window.removeEventListener('mouseup', up); };
+      window.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', up);
+    }, true);
+    over.addEventListener('dblclick', () => { autoY(key); setFollow(true); });
+  }] } };
+}
+
+/** Shade the spans in which no estimate was published. */
+function annotations() {
+  return { hooks: { draw: [(u) => {
+    const series = state.series;
+    if (!series) return;
+    const { ctx } = u;
+    const { left, top, width, height } = u.bbox;
+    const ratio = devicePixelRatio;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, top, width, height);
+    ctx.clip();
+    const cadence = state.health?.run?.output_interval_sec || 120;
+    // a span with nothing published at all is drawn stronger than one the engine declined
+    const silence = series.unavailable.silence_reason;
+    const reasons = series.unavailable.reason || [];
+    series.unavailable.spans.forEach(([from, to], index) => {
+      const quiet = silence !== undefined && reasons[index] === silence;
+      ctx.fillStyle = quiet ? 'rgba(207,34,46,.26)' : 'rgba(207,34,46,.10)';
+      const x = u.valToPos(from, 'x', true);
+      const span = Math.max(ratio, u.valToPos(to + cadence, 'x', true) - x);
+      ctx.fillRect(x, top, span, height);
+      if (!quiet) return;
+      ctx.strokeStyle = 'rgba(207,34,46,.85)';
+      ctx.lineWidth = ratio;
+      ctx.strokeRect(Math.round(x) + 0.5, top, Math.round(span), height);
+    });
+    ctx.restore();
+  }] } };
+}
+
+/** The newest instant with a lagged estimate: the lagged line is read up to it and the nowcast after it. */
+function lagOpens() {
+  const times = state.series && state.series.lagged && state.series.lagged.t;
+  if (!times) return null;
+  for (let i = times.length - 1; i >= 0; i--) {
+    if (state.series.lagged.rh[i] !== null) return times[i];
+  }
+  return null;
+}
+
+/** A line faint up to the newest lagged estimate and full after it. */
+function liveStroke(colour) {
+  return (u) => {
+    const opens = lagOpens();
+    if (opens === null) return colour;
+    const { left, width } = u.bbox;
+    const at = Math.min(1, Math.max(0, (u.valToPos(opens, 'x', true) - left) / width));
+    const line = u.ctx.createLinearGradient(left, 0, left + width, 0);
+    line.addColorStop(0, `${colour}55`);
+    line.addColorStop(at, `${colour}55`);
+    line.addColorStop(at, colour);
+    line.addColorStop(1, colour);
+    return line;
+  };
+}
+
+/** Shade the span with no lagged estimate yet and mark the current instant. */
+function liveMarks() {
+  return { hooks: { draw: [(u) => {
+    const run = state.health?.run;
+    if (!state.now) return;
+    const { ctx } = u;
+    const { left, top, width, height } = u.bbox;
+    const ratio = devicePixelRatio;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, top, width, height);
+    ctx.clip();
+    const anchor = (run && run.last_publish) || state.now;
+    const opens = lagOpens();
+    if (opens !== null) {
+      const from = u.valToPos(opens, 'x', true);
+      const to = u.valToPos(anchor, 'x', true);
+      ctx.fillStyle = 'rgba(191,135,0,.10)';
+      ctx.fillRect(from, top, Math.max(0, to - from), height);
+      ctx.strokeStyle = 'rgba(191,135,0,.55)';
+      ctx.lineWidth = ratio;
+      ctx.setLineDash([3 * ratio, 3 * ratio]);
+      ctx.beginPath();
+      ctx.moveTo(Math.round(from) + 0.5, top);
+      ctx.lineTo(Math.round(from) + 0.5, top + height);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    const at = Math.round(u.valToPos(state.now, 'x', true)) + 0.5;
+    ctx.strokeStyle = 'rgba(22,24,29,.55)';
+    ctx.lineWidth = ratio;
+    ctx.setLineDash([5 * ratio, 3 * ratio]);
+    ctx.beginPath();
+    ctx.moveTo(at, top);
+    ctx.lineTo(at, top + height);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }] } };
+}
+
+// ------------------------------------------------------------------- panels
+
+const AXIS = {
+  stroke: COLOR.dim,
+  grid: { stroke: '#cfd5dc', width: 1 },
+  ticks: { stroke: '#9aa3ad', width: 1 },
+  font: '11px ui-monospace, Menlo, monospace',
+};
+const NULL_GAP = [[0, 1], [0, 1], [0, 1], [0, 1], [0, 1], [0, 1], [0, 1], [0, 1]];
+const nullModes = (count) => NULL_GAP.slice(0, count);
+
+//: The widest gap between two samples that is interpolated across, in seconds.
+const GAUGE_GAP_SEC = 600;
+
+/** A reader of the gauge level on the antenna's datum at an instant, null where no samples closely bracket it. */
+function gaugeReader(s) {
+  const t = s.gauge.t, level = s.gauge.level, offset = s.offset_m;
+  return (at) => {
+    let lo = 0, hi = t.length - 1;
+    if (hi < 0 || at < t[0] || at > t[hi]) return null;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (t[mid] <= at) lo = mid; else hi = mid;
+    }
+    const a = level[lo], b = level[hi];
+    if (a === null || a === undefined || b === null || b === undefined) return null;
+    if (t[hi] - t[lo] > GAUGE_GAP_SEC) return null;
+    const share = t[hi] === t[lo] ? 0 : (at - t[lo]) / (t[hi] - t[lo]);
+    return a + (b - a) * share - offset;
+  };
+}
+
+const PANELS = {
+  level: {
+    height: 480,
+    label: 'water level from the antenna (m)',
+    digits: 3,
+    build() {
+      const s = state.series;
+      const tables = [], series = [];
+      if (s.gauge.t.length && s.offset_m !== null) {
+        // The gauge keeps its own datum, so it is moved to the antenna's.
+        tables.push([s.gauge.t, s.gauge.level.map(
+          (v) => (v === null || v === undefined) ? v : v - s.offset_m)]);
+        series.push({ label: 'gauge', stroke: COLOR.gauge, width: 1.4 });
+      }
+      tables.push([s.nowcast.t, levelOf(s.nowcast.rh)]);
+      series.push({ label: 'nowcast', stroke: liveStroke(COLOR.edge), legendColour: COLOR.edge, width: 1.6 });
+      tables.push([s.lagged.t, levelOf(s.lagged.rh)]);
+      series.push({ label: 'lagged', stroke: COLOR.lagged, width: 2.2 });
+      const level = levelOf(s.arcs.rh);
+      const kept = (i) => s.arcs.accepted[i] === 1;
+      const pick = (want) => s.arcs.t.map((_, i) => kept(i) === want ? level[i] : undefined);
+      tables.push([s.arcs.t, pick(true)]);
+      series.push({ label: 'arcs', stroke: 'rgba(31,111,235,.55)', width: 0,
+                    paths: () => null, points: { show: true, size: 2.6, space: 0,
+                                                 fill: 'rgba(31,111,235,.35)', stroke: 'rgba(31,111,235,.35)' } });
+      tables.push([s.arcs.t, pick(false)]);
+      series.push({ label: 'excluded arcs', stroke: 'rgba(207,34,46,.4)', width: 0,
+                    paths: () => null, points: { show: true, size: 2.4, space: 0,
+                                                 fill: 'rgba(207,34,46,.18)', stroke: 'rgba(207,34,46,.18)' } });
+      return { tables, series, unit: 'm', digits: 3 };
+    },
+  },
+  error: {
+    height: 200,
+    label: 'error (cm)',
+    digits: 1,
+    zero: true,
+    build() {
+      const s = state.series;
+      if (!s.gauge.t.length || s.offset_m === null) {
+        return { empty: 'no gauge to compare with' };
+      }
+      const gauge = gaugeReader(s);
+      const minus = (table) => table.t.map((at, i) => {
+        const h = table.rh[i], g = gauge(at);
+        return h === null || h === undefined || g === null ? null : (-h - g) * 100;
+      });
+      return {
+        tables: [[s.nowcast.t, minus(s.nowcast)], [s.lagged.t, minus(s.lagged)]],
+        series: [
+          { label: 'nowcast', stroke: liveStroke(COLOR.edge), legendColour: COLOR.edge, width: 1.4 },
+          { label: 'lagged', stroke: COLOR.lagged, width: 2.2 },
+        ],
+        unit: 'cm', digits: 1,
+      };
+    },
+  },
+};
+
+const ORDER = ['level', 'error'];
+
+//: localStorage key for the lines hidden and the plots folded.
+const PLOTS_KEY = 'gnssrefl-live-plots';
+
+function rememberedPlots() {
+  const fresh = { hidden: { 'level|excluded arcs': true }, folded: {} };
+  try {
+    const kept = JSON.parse(localStorage.getItem(PLOTS_KEY) || 'null');
+    return kept && kept.hidden && kept.folded ? { hidden: kept.hidden, folded: kept.folded } : fresh;
+  } catch (error) { return fresh; }
+}
+
+function keepPlots() {
+  try { localStorage.setItem(PLOTS_KEY, JSON.stringify(state.plots)); } catch (error) { /* not kept */ }
+}
+
+/** A horizontal line at zero on an error plot. */
+function zeroLine() {
+  return { hooks: { draw: [(u) => {
+    const { ctx } = u;
+    const { left, top, width, height } = u.bbox;
+    const y = Math.round(u.valToPos(0, 'y', true)) + 0.5;
+    if (y < top || y > top + height) return;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(22,24,29,.45)';
+    ctx.lineWidth = devicePixelRatio;
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(left + width, y);
+    ctx.stroke();
+    ctx.restore();
+  }] } };
+}
+
+// ------------------------------------------------------------------- charts
+
+function panelData(key) {
+  const spec = PANELS[key].build();
+  if (spec.empty || !spec.series.length) return null;
+  spec.data = uPlot.join(spec.tables, spec.tables.map((table) => nullModes(table.length - 1)));
+  return spec;
+}
+
+/** A series' single colour, for the legend and cursor points where a gradient stroke cannot be used. */
+const colourOf = (u, i) => u.series[i].legendColour || u.series[i].stroke(u, i);
+
+function buildChart(key, spec, host) {
+  const panel = PANELS[key];
+  const axes = [{ ...AXIS, space: 90 }, { ...AXIS, size: 58 }];
+  axes.push({ ...AXIS, scale: 'y', side: 1, size: 44,
+              stroke: 'transparent', grid: { show: false }, ticks: { show: false },
+              values: () => [] });
+  const padded = (dataMin, dataMax) =>
+    (dataMin === null || dataMax === null) ? [0, 1] : uPlot.rangeNum(dataMin, dataMax, 0.1, true);
+  const options = {
+    width: host.clientWidth || 1200, height: panel.height, ms: 1e-3,
+    // The time axis reads in the zone the page shows.
+    tzDate: (seconds) => state.zone === 'local' ? new Date(seconds * 1e3)
+      : uPlot.tzDate(new Date(seconds * 1e3), 'Etc/UTC'),
+    cursor: { sync: { key: 'live', setSeries: false },
+              points: { stroke: colourOf, fill: colourOf },
+              drag: { x: true, y: true, uni: 40, dist: 4, setScale: false } },
+    // The legend marker of a gradient line takes its full colour.
+    legend: { live: true, markers: { width: 2, stroke: colourOf } },
+    scales: {
+      x: { time: true, auto: false, range: () => state.view.slice() },
+      y: { auto: true, range: (u, dataMin, dataMax) => lockedY(key) || padded(dataMin, dataMax) },
+    },
+    axes,
+    series: [
+      { value: (u, v) => v === null ? '—' : fmtTime(v, true) },
+      ...spec.series.map((one) => ({
+        ...one, scale: one.scale || 'y', spanGaps: false,
+        show: !state.plots.hidden[`${key}|${one.label}`],
+        value: (u, v) => v === null || v === undefined ? '—'
+                                                       : num(v, spec.digits) + (spec.unit ? ' ' + spec.unit : ''),
+      })),
+    ],
+    plugins: [navigation(key), annotations(), liveMarks(),
+              ...(panel.zero ? [zeroLine()] : [])],
+    hooks: {
+      // A line hidden from the legend stays hidden when the chart is rebuilt.
+      setSeries: [(u, index, change) => {
+        if (index && change && change.show !== undefined && change.show !== null) {
+          state.plots.hidden[`${key}|${u.series[index].label}`] = !change.show;
+          keepPlots();
+        }
+      }],
+      setSelect: [(u) => {
+        const box = u.select;
+        if (box.width <= 1 && box.height <= 1) return;
+        if (state.dragKey !== key) return clearSelections();
+        const fullWidth = u.over.clientWidth, fullHeight = u.over.clientHeight;
+        const zoomX = box.width > 2 && box.width < fullWidth - 2;
+        const zoomY = box.height > 2 && box.height < fullHeight - 2;
+        const from = u.posToVal(box.left, 'x');
+        const to = u.posToVal(box.left + box.width, 'x');
+        const high = u.posToVal(box.top, 'y');
+        const low = u.posToVal(box.top + box.height, 'y');
+        clearSelections();
+        if (zoomY) setY(key, low, high);
+        if (zoomX) setView(from, to, true);
+      }],
+      setScale: [(u, scaleKey) => { if (scaleKey === 'y') paintY(key); }],
+    },
+  };
+  return new uPlot(options, spec.data, host);
+}
+
+function clearSelections() {
+  for (const entry of state.charts) {
+    const box = entry.chart.select;
+    if (box.width > 0 || box.height > 0) {
+      entry.chart.setSelect({ left: 0, top: 0, width: 0, height: 0 }, false);
+    }
+  }
+}
+
+function signature() {
+  return `${JSON.stringify(state.plots.folded)}|${state.series?.gauge.t.length ? 'g' : ''}`;
+}
+
+function draw() {
+  if (!state.series) return;
+  const now = signature();
+  if (now === state.signature && state.charts.length) update();
+  else rebuild(now);
+}
+
+function update() {
+  for (const entry of state.charts) {
+    const spec = panelData(entry.key);
+    if (!spec) return rebuild(signature());
+    entry.chart.setData(spec.data, true);
+    entry.chart.setScale('x', { min: state.view[0], max: state.view[1] });
+    paintY(entry.key);
+  }
+  updateStatus();
+  renderTiles();
+}
+
+//: The windows the plots can show, as seconds and label.
+const WINDOWS = [[21600, '6h'], [43200, '12h'], [86400, '24h'], [172800, '48h']];
+
+/** The window switch, which the water level header carries at its right. */
+function windowSwitch() {
+  const host = document.createElement('span');
+  host.className = 'segmented mini';
+  host.id = 'window';
+  host.setAttribute('role', 'group');
+  host.setAttribute('aria-label', 'time window');
+  host.innerHTML = WINDOWS.map(([seconds, label]) =>
+    `<button data-sec="${seconds}">${label}</button>`).join('');
+  return host;
+}
+
+/** A plot's header: its name, which folds the plot; its key values, shown
+    folded or not; and at the right the y reset button and, on the water level
+    plot, the window switch. */
+function panelHeader(key, host, note) {
+  const head = document.createElement('div');
+  head.className = 'phead';
+  const folded = Boolean(state.plots.folded[key]);
+  const name = document.createElement('span');
+  name.className = 'name';
+  name.innerHTML = `<span class="caret">${folded ? '▸' : '▾'}</span>${esc(PANELS[key].label)}`;
+  name.title = folded ? 'show this plot' : 'fold this plot away';
+  name.addEventListener('click', () => {
+    state.plots.folded[key] = !folded;
+    keepPlots();
+    rebuild();
+  });
+  const tiles = document.createElement('span');
+  tiles.className = 'tiles';
+  tiles.id = `tiles-${key}`;
+  const right = document.createElement('span');
+  right.className = 'phead-right';
+  head.append(name, tiles, right);
+  if (key === 'level') right.appendChild(windowSwitch());
+  if (folded || note) {
+    if (note) {
+      const why = document.createElement('span');
+      why.className = 'phead-note';
+      why.textContent = note;
+      head.insertBefore(why, right);
+    }
+    host.appendChild(head);
+    paintWindow();
+    return null;
+  }
+  const reset = document.createElement('button');
+  reset.className = 'yreset';
+  reset.textContent = 'reset y';
+  reset.title = 'let this plot fit its data again';
+  reset.hidden = true;
+  reset.addEventListener('click', () => autoY(key));
+  right.prepend(reset);
+  host.appendChild(head);
+  paintWindow();
+  return { reset };
+}
+
+function rebuild(now) {
+  for (const entry of state.charts) { SYNC.unsub(entry.chart); entry.chart.destroy(); }
+  state.charts = [];
+  state.signature = now ?? signature();
+  const host = $('charts');
+  host.innerHTML = '';
+  if (!state.series) return;
+  for (const key of ORDER) {
+    const holder = document.createElement('div');
+    holder.className = 'panel';
+    host.appendChild(holder);
+    const folded = Boolean(state.plots.folded[key]);
+    const spec = folded ? null : panelData(key);
+    if (!spec) {
+      const built = folded ? null : PANELS[key].build();
+      panelHeader(key, holder, folded ? '' : (built && built.empty) || 'nothing to draw');
+      continue;
+    }
+    const inputs = panelHeader(key, holder, '');
+    const body = document.createElement('div');
+    holder.appendChild(body);
+    const chart = buildChart(key, spec, body);
+    SYNC.sub(chart);
+    state.charts.push({ key, chart, ...inputs });
+    paintY(key);
+  }
+  // An earlier plot can make the page tall enough to need a scrollbar, which
+  // narrows the room, so every plot is resized to its final width and their
+  // time axes line up.
+  for (const entry of state.charts) {
+    const width = entry.chart.root.parentElement.clientWidth;
+    if (width && width !== entry.chart.width) {
+      entry.chart.setSize({ width, height: entry.chart.height });
+    }
+  }
+  updateStatus();
+  renderTiles();
+}
+
+function refresh() {
+  for (const entry of state.charts) {
+    entry.chart.setScale('x', { min: state.view[0], max: state.view[1] });
+  }
+  updateStatus();
+}
+
+/** The live button dims its dot while a window of data is being read. */
+function updateStatus() {
+  $('live').classList.toggle('reading', state.pending > 0);
+}
+
+// -------------------------------------------------------------------- view
+
+/** The right-hand end of the time axis: now, or the end of the run if that is later. */
+const latest = () => Math.max(state.now || state.span[1], state.span[1]);
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The server's time now in the zone the page shows, as Tue 17-Nov 12:11:09. */
+function paintClock() {
+  const p = partsOf(skyNow());
+  $('clock-time').textContent = `${DAYS[p.day]} ${pad(p.date)}-${MONTHS[p.month]} ` +
+    `${pad(p.hours)}:${pad(p.minutes)}:${pad(p.seconds)}`;
+}
+
+/** The zone switch names this computer's zone and fills the one in force. */
+function paintZone() {
+  $('zone').querySelector('[data-zone="local"]').textContent = localZoneName();
+  for (const button of $('zone').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.zone === state.zone));
+  }
+}
+
+/** Switch every time on the page to the chosen zone. */
+function showZone(zone) {
+  state.zone = zone;
+  try { localStorage.setItem(ZONE_KEY, zone); } catch (error) { /* not kept */ }
+  paintZone();
+  paintClock();
+  rebuild();
+}
+
+/** The button reads live while the view follows now and offers the way back while it is held. */
+function paintFollow() {
+  const button = $('live');
+  button.setAttribute('aria-pressed', String(state.follow));
+  button.innerHTML = state.follow ? '<span class="dot"></span>live' : 'back to now';
+  button.title = state.follow ? ''
+    : 'the view is held here. Press to follow the newest data again or press r';
+}
+
+/** The window in force is the one filled. */
+function paintWindow() {
+  const host = $('window');
+  if (!host) return;
+  for (const button of host.querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(Number(button.dataset.sec) === state.windowSec));
+  }
+}
+
+function setFollow(on) {
+  state.follow = on;
+  paintFollow();
+  if (on) followView();
+  refresh();
+  requestSeries();
+}
+
+/** Widen a window the viewer has not chosen to 12 h, 24 h or 48 h once the run or the gauge reaches that far back. */
+function growWindow() {
+  if (!state.autoWindow) return;
+  const starts = [state.span[0], state.dataStart].filter((one) => one > 0);
+  const reach = latest() - Math.min(...starts);
+  const width = [172800, 86400, 43200].find((one) => reach >= one) || 21600;
+  if (width <= state.windowSec) return;
+  state.windowSec = width;
+  paintWindow();
+}
+
+function followView() {
+  growWindow();
+  const end = latest();
+  state.view = [end - state.windowSec, end];
+}
+
+function setView(from, to, held) {
+  const end = latest();
+  const width = Math.max(300, Math.min(to - from, 40 * 86400));
+  const start = Math.min(from, end);
+  state.view = [start, start + width];
+  if (held) { state.follow = false; paintFollow(); }
+  refresh();
+  requestSeries();
+}
+
+let fetchTimer = null;
+function requestSeries() {
+  clearTimeout(fetchTimer);
+  fetchTimer = setTimeout(fetchSeries, 120);
+}
+
+async function fetchSeries() {
+  const run = state.run;
+  if (!run) { state.series = null; rebuild(); return; }
+  const seq = ++state.seq;
+  const width = Math.max(400, ($('charts').clientWidth || 1200) - 100);
+  const points = Math.min(20000, Math.round(width * 2.5));
+  const [from, to] = state.view;
+  state.pending += 1;
+  try {
+    const payload = await getJSON(
+      `/api/live/${encodeURIComponent(state.station)}/window` +
+      `?from=${from.toFixed(0)}&to=${to.toFixed(0)}&points=${points}`);
+    if (seq !== state.seq) return;
+    $('series-note').textContent = '';
+    state.series = payload.series;
+    draw();
+  } catch (error) {
+    $('series-note').textContent = String(error.message || error);
+  } finally {
+    state.pending -= 1;
+    updateStatus();
+  }
+}
+
+// ------------------------------------------------------------------ health
+
+//: Where each GNSS data provider publishes, so a credit can link to it.
+const PROVIDERS = {
+  'Geoscience Australia': 'https://gnss.ga.gov.au',
+  GeoNet: 'https://www.geonet.org.nz',
+};
+
+const linked = (text, url) => url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>`
+                                   : esc(text);
+
+/** The station's observations: whose they are and how they reached this page. */
+function gnssCredit(payload) {
+  const entry = state.stations.find((one) => one.code === payload.station) || {};
+  const provider = entry.provider || 'the station operator';
+  const session = payload.session || {};
+  const name = session.mountpoint || entry.igs || payload.station.toUpperCase();
+  const live = session.caster && ['starting', 'running', 'stopping'].includes(session.state)
+    ? ` · live through the ${esc(session.caster)} NTRIP caster` : '';
+  return `${esc(name)} from ${linked(provider, PROVIDERS[provider])}${live}` +
+    ' · earlier days from the Geoscience Australia GNSS archive';
+}
+
+/** The tide gauge the plots compare with, and the service it comes from. */
+function gaugeCredit(gauge) {
+  gauge = gauge || {};
+  if (gauge.state === 'following' || (gauge.code && gauge.source_title)) {
+    const place = (gauge.location || gauge.code).replace(/_/g, ' ');
+    const detail = [gauge.code, gauge.sensor && `sensor ${gauge.sensor}`,
+                    gauge.distance_km !== null && gauge.distance_km !== undefined
+                      && `${gauge.distance_km} km away`].filter(Boolean).join(' · ');
+    return `${esc(place)} (${esc(detail)}) from ${linked(gauge.source_title, gauge.source_url)}`;
+  }
+  if (gauge.state === 'searching') return 'looking for a gauge near this station';
+  if (gauge.state === 'failed') return `the gauge could not be found: ${esc(gauge.message)}`;
+  return 'none within reach of this station';
+}
+
+function renderCredits(payload) {
+  $('credits').innerHTML = '<div class="heading">attributions</div><div class="lines">' +
+    `<b>GNSS</b><span>${gnssCredit(payload)}</span>` +
+    `<b>Gauge</b><span>${gaugeCredit(payload.gauge)}</span></div>`;
+}
+
+function renderHealth(payload) {
+  renderCredits(payload);
+  const session = payload.session;
+  // Only what needs acting on is listed: warnings, faults, the session's message and a refused action.
+  const notes = payload.notes.filter((note) => note.level !== 'ok')
+    .map((note) => `<span class="note ${esc(note.level)}">${esc(note.text)}</span>`);
+  if (session.message) notes.push(`<span class="note">${esc(session.message)}</span>`);
+  if (state.refusal) notes.push(`<span class="note bad">${esc(state.refusal)}</span>`);
+  $('notes').innerHTML = notes.join('');
+  $('notes').hidden = !notes.length;
+  const bootstrapping = session.state === 'bootstrapping';
+  const streaming = ['starting', 'running', 'stopping'].includes(session.state);
+  $('bootstrap-controls').hidden = payload.checkpoint_available || bootstrapping;
+  $('bootstrap-low').disabled = $('bootstrap-high').disabled = $('bootstrap-days').disabled = bootstrapping;
+  $('start').hidden = !payload.checkpoint_available || streaming || bootstrapping;
+  $('start').disabled = streaming || bootstrapping;
+  $('stop').hidden = !(streaming || bootstrapping);
+  $('stop').disabled = session.state === 'stopping';
+  const progress = $('bootstrap-progress');
+  progress.hidden = !bootstrapping && !(session.job && session.job.total);
+  if (bootstrapping || session.job) {
+    const job = session.job || {};
+    const processing = job.processing || {};
+    const inProcessing = job.phase === 'processing';
+    const done = Number(inProcessing ? processing.processed : job.settled) || 0;
+    const total = Number(inProcessing ? processing.total : job.total) || 1;
+    $('bootstrap-bar').max = total;
+    $('bootstrap-bar').value = done;
+    const missing = Number((job.counts || {}).missing) || 0;
+    $('bootstrap-label').textContent = `${job.rate || ''} ${job.phase || ''} · ${done} / ${total}`
+      + (missing ? ` · ${missing} days missing` : '')
+      + (session.state === 'failed' ? ' · FAILED' : '');
+  }
+}
+
+// ----------------------------------------------------------------- fresnel
+
+/** OpenStreetMap's standard tiles, used under its tile usage policy: the
+    attribution stays visible on the map and nothing is fetched ahead of what
+    is on screen. */
+const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILES_ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+//: The deepest level OpenStreetMap serves; the map enlarges its tiles past it.
+const TILES_NATIVE_ZOOM = 19;
+
+/** How a zone is drawn in each state. */
+/* smoothFactor is Leaflet's simplification tolerance in pixels. A zone is tens
+   of pixels across, so it is 0 to keep every corner of the outline. */
+const ZONE_STYLE = {
+  active: { color: '#1f6feb', weight: 2, fill: true, fillColor: '#1f6feb',
+            fillOpacity: 0.42, opacity: 0.95, dashArray: null, smoothFactor: 0,
+            className: 'zone' },
+  visible: { color: '#8b93a1', weight: 1.5, fill: true, fillOpacity: 0,
+             opacity: 0.6, dashArray: null, smoothFactor: 0, className: 'zone' },
+};
+const RANGE_RINGS_M = [25, 50, 100];
+//: The map zooms past the tiles' own deepest level, since a zone is metres across.
+const MAX_ZOOM = 21;
+
+const fres = { map: null, zoom: TILES_NATIVE_ZOOM, zones: new Map(), rows: new Map(),
+               onlyActive: true, collapsed: new Set(),
+               antenna: null, fitted: false, publish: null, failed: false,
+               payload: null, tableHover: null, mapHover: null, clockOffset: null };
+
+const constellationOf = (sat) =>
+  sat > 300 ? 'BeiDou' : sat > 200 ? 'Galileo' : sat > 100 ? 'GLONASS' : 'GPS';
+
+/** A north arrow control; Leaflet draws north up. */
+function northArrow() {
+  const control = L.control({ position: 'topright' });
+  control.onAdd = () => {
+    const box = L.DomUtil.create('div', 'northarrow');
+    box.innerHTML = '<svg width="11" height="14" viewBox="0 0 11 14" aria-hidden="true">' +
+      '<path d="M5.5 0 L10 13 L5.5 9.6 L1 13 Z" fill="#16181d"></path></svg>N';
+    return box;
+  };
+  return control;
+}
+
+function ringLabel(lat, lon, metres) {
+  const east = lon + metres / (111320 * Math.cos(lat * Math.PI / 180));
+  return L.tooltip({ permanent: true, direction: 'center', className: 'ringlab',
+                     interactive: false }).setLatLng([lat, east]).setContent(`${metres} m`);
+}
+
+/** Build the map once for a station; null while it cannot be built. */
+function ensureMap(antenna) {
+  if (fres.map || fres.failed) return fres.map;
+  if (!window.L) {
+    fres.failed = true;
+    $('map').innerHTML = '<p style="padding:14px;color:var(--bad)">' +
+      '/vendor/leaflet.js did not load, so the zones cannot be drawn; the table still works</p>';
+    return null;
+  }
+  if (!antenna || antenna.lat === null || antenna.lon === null) return null;
+  const at = [antenna.lat, antenna.lon];
+  const map = L.map('map', { zoomControl: true, preferCanvas: false,
+                             maxZoom: MAX_ZOOM }).setView(at, TILES_NATIVE_ZOOM);
+  L.tileLayer(TILES, { attribution: TILES_ATTRIBUTION, maxZoom: MAX_ZOOM,
+                       maxNativeZoom: TILES_NATIVE_ZOOM }).addTo(map);
+  L.control.scale({ metric: true, imperial: false, maxWidth: 120 }).addTo(map);
+  northArrow().addTo(map);
+  for (const metres of RANGE_RINGS_M) {
+    L.circle(at, { radius: metres, fill: false, color: '#6b7280', weight: 1,
+                   dashArray: '3 4', opacity: 0.7, interactive: false }).addTo(map);
+    ringLabel(antenna.lat, antenna.lon, metres).addTo(map);
+  }
+  L.circleMarker(at, { radius: 4, color: '#cf222e', fillColor: '#cf222e', fillOpacity: 1,
+                       weight: 1 }).addTo(map).bindTooltip('antenna');
+  fres.map = map;
+  fres.antenna = at;
+  setTimeout(() => map.invalidateSize(), 0);
+  return map;
+}
+
+/** A zone's tooltip, for a track or for a satellite that has no track yet. */
+function zoneLabel(one, zone) {
+  const age = one.state === 'visible' && one.last_fed_age_sec
+    ? ` · last fed ${fmtSpan(one.last_fed_age_sec)} ago` : '';
+  const path = one.path_id == null ? 'no path yet' : `path ${one.path_id}`;
+  const bands = one.signals && one.signals.length ? ` of ${one.signals.join(',')}` : '';
+  return `${path} · sat ${one.satellite} ${one.constellation || ''}` +
+         ` · ${zone.signal}${bands}` +
+         ` · ${num(one.elevation_deg, 1)}° el · ${num(one.azimuth_deg, 1)}° az${age}`;
+}
+
+//: The RINEX letter for each constellation, and the name for each letter.
+const RINEX_LETTER = { gps: 'G', glonass: 'R', galileo: 'E', beidou: 'C', qzss: 'J',
+                       sbas: 'S', irnss: 'I', navic: 'I' };
+const LETTER_NAME = { G: 'GPS', R: 'GLONASS', E: 'Galileo', C: 'BeiDou', J: 'QZSS',
+                      S: 'SBAS', I: 'NavIC' };
+
+/** A constellation as its RINEX letter in a plain box, its name in the tooltip.
+    The box is uncoloured because red and green on this page mark whether a band is used. */
+function constellationBox(name) {
+  const label = name || '';
+  if (!label) return '';
+  const letter = RINEX_LETTER[label.toLowerCase()] || label.slice(0, 1).toUpperCase();
+  return `<span class="constellation" title="${esc(LETTER_NAME[letter] || label)}">` +
+    `${esc(letter)}</span>`;
+}
+
+function highlightRow(key, on) {
+  const row = fres.rows.get(key);
+  if (row) row.classList.toggle('map-hover', on);
+}
+
+function bindZoneHover(layer, key) {
+  layer.off('mouseover mouseout');
+  layer.on('mouseover', () => {
+    if (fres.mapHover && fres.mapHover !== key) highlightRow(fres.mapHover, false);
+    fres.mapHover = key;
+    highlightRow(key, true);
+  });
+  layer.on('mouseout', () => {
+    highlightRow(key, false);
+    if (fres.mapHover === key) fres.mapHover = null;
+  });
+}
+
+/** One polygon per zone, kept between polls and given new coordinates. */
+function updateZones(payload) {
+  const map = fres.map;
+  if (!map) return;
+  // Active tracks always. With all in view chosen, every track with a zone and
+  // every visible satellite with one.
+  const wanted = new Map();
+  for (const track of payload.tracks) {
+    if (!track.zone) continue;
+    if (fres.onlyActive && !active(track)) continue;
+    wanted.set(`p${track.path_id}`, { zone: track.zone, style: zoneStyle(track), of: track });
+  }
+  if (!fres.onlyActive) {
+    for (const one of payload.visible) {
+      if (!one.hover_zone) continue;
+      wanted.set(`s${one.satellite}`, { zone: one.hover_zone, style: zoneStyle(one), of: one });
+    }
+  }
+  for (const [key, layer] of fres.zones) {
+    if (!wanted.has(key)) { map.removeLayer(layer); fres.zones.delete(key); }
+  }
+  for (const [key, drawn] of wanted) {
+    let layer = fres.zones.get(key);
+    if (!layer) {
+      layer = L.polygon(ringFor(drawn.zone), drawn.style).addTo(map);
+      fres.zones.set(key, layer);
+    } else {
+      layer.setLatLngs(ringFor(drawn.zone));
+      if (key !== fres.tableHover && key !== fres.mapHover) layer.setStyle(drawn.style);
+    }
+    bindZoneHover(layer, key);
+    const text = zoneLabel(drawn.of, drawn.zone);
+    if (layer._text !== text) {
+      layer._text = text;
+      layer.unbindTooltip();
+      layer.bindTooltip(text);
+    }
+  }
+  fres.payload = payload;
+  syncTableHoverZone();
+  if (!fres.fitted && wanted.size) {
+    const bounds = L.latLngBounds([fres.antenna]);
+    for (const drawn of wanted.values()) bounds.extend(L.latLngBounds(ringFor(drawn.zone)));
+    map.fitBounds(bounds.pad(0.25), { maxZoom: fres.zoom });
+    fres.fitted = true;
+  }
+}
+
+// -- the tiles, the banner and the legend ----------------------------------
+
+//: A gauge reading older than this is shown as late.
+const GAUGE_LATE_SEC = 1800;
+//: Differences past these many centimetres are marked high, then an excursion.
+const ERROR_HIGH_CM = 10, ERROR_EXCURSION_CM = 25;
+
+/** One key value: a stripe in its line's colour, a label, the value and a note. */
+function tile(colour, label, value, note, level) {
+  return `<span class="tile${level ? ` ${level}` : ''}" style="border-left-color:${colour}">` +
+    `<span class="tl">${esc(label)}</span><b>${esc(value)}</b>` +
+    `<span class="ts">${esc(note)}</span></span>`;
+}
+
+const clock = (seconds) => {
+  const p = partsOf(seconds);
+  return `${pad(p.hours)}:${pad(p.minutes)}`;
+};
+
+/** A series' value at an instant, interpolated between the samples that closely bracket it, else null. */
+function valueAt(times, values, at) {
+  let lo = 0, hi = times.length - 1;
+  if (hi < 0 || at < times[0] || at > times[hi]) return null;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (times[mid] <= at) lo = mid; else hi = mid;
+  }
+  const a = values[lo], b = values[hi];
+  if (a === null || a === undefined || b === null || b === undefined) return null;
+  if (times[hi] - times[lo] > GAUGE_GAP_SEC) return null;
+  return times[hi] === times[lo] ? a : a + (b - a) * (at - times[lo]) / (times[hi] - times[lo]);
+}
+
+/** The newest difference from the gauge for each estimate: the nowcast's at the
+    newest gauge reading it covers, the lagged estimate's at its own newest instant. */
+function latestErrors() {
+  const s = state.series;
+  if (!s || !s.gauge.t.length || s.offset_m === null) return null;
+  const gauge = gaugeReader(s);
+  const found = { live: null, lagged: null };
+  for (let i = s.gauge.t.length - 1; i >= 0 && !found.live; i--) {
+    const level = s.gauge.level[i];
+    if (level === null || level === undefined) continue;
+    const height = valueAt(s.nowcast.t, s.nowcast.rh, s.gauge.t[i]);
+    if (height !== null) {
+      found.live = { cm: (-height - (level - s.offset_m)) * 100, t: s.gauge.t[i] };
+    }
+  }
+  for (let i = s.lagged.t.length - 1; i >= 0 && !found.lagged; i--) {
+    const height = s.lagged.rh[i];
+    const level = gauge(s.lagged.t[i]);
+    if (height !== null && height !== undefined && level !== null) {
+      found.lagged = { cm: (-height - level) * 100, t: s.lagged.t[i] };
+    }
+  }
+  return found;
+}
+
+function errorTile(colour, label, error) {
+  if (!error) return tile(colour, label, '—', '');
+  const size = Math.abs(error.cm);
+  const [level, word] = size > ERROR_EXCURSION_CM ? ['bad', ' excursion']
+    : size > ERROR_HIGH_CM ? ['warn', ' high'] : ['', ''];
+  return tile(colour, label, `${error.cm >= 0 ? '+' : ''}${num(error.cm, 1)} cm`,
+              `at ${clock(error.t)}${word}`, level);
+}
+
+/** Fill the header tiles: the nowcast, gauge and newest lagged levels on the
+    water level plot, and each estimate's difference from the gauge on the error plot. */
+function renderTiles() {
+  const level = $('tiles-level');
+  if (level) {
+    const height = state.health && state.health.fresnel && state.health.fresnel.height;
+    const gauge = state.health && state.health.gauge;
+    const offset = state.series ? state.series.offset_m : null;
+    const parts = [height
+      ? tile(COLOR.edge, 'nowcast', `${num(-height.m, 3)} m`,
+             `${aged(height.t, height.age_sec)} ago${height.fallback ? ' last published' : ''}`,
+             height.fallback ? 'warn' : '')
+      : tile(COLOR.edge, 'nowcast', '—', 'nothing published', 'bad')];
+    if (gauge && gauge.last_value !== null && gauge.last_value !== undefined
+        && offset !== null && offset !== undefined) {
+      const age = skyNow() - gauge.last;
+      parts.push(tile(COLOR.gauge, 'gauge', `${num(gauge.last_value - offset, 3)} m`,
+                      `${aged(gauge.last, age)} ago`, age > GAUGE_LATE_SEC ? 'warn' : ''));
+    }
+    // The newest instant with a lagged estimate.
+    const lagged = state.series && state.series.lagged;
+    let newest = -1;
+    for (let i = lagged ? lagged.t.length - 1 : -1; i >= 0; i--) {
+      if (lagged.rh[i] !== null && lagged.rh[i] !== undefined) { newest = i; break; }
+    }
+    if (newest >= 0) {
+      parts.push(tile(COLOR.lagged, 'lagged', `${num(-lagged.rh[newest], 3)} m`,
+                      `at ${clock(lagged.t[newest])}`, 'apart'));
+    }
+    level.innerHTML = parts.join('');
+  }
+  const error = $('tiles-error');
+  if (error) {
+    const found = latestErrors();
+    error.innerHTML = found
+      ? errorTile(COLOR.edge, 'nowcast − gauge', found.live) +
+        errorTile(COLOR.lagged, 'lagged − gauge', found.lagged)
+      : '';
+  }
+}
+
+
+/** True until a reflector height is published, before which there are no tracks or zones to draw. */
+const startingUp = (payload) => !payload.height;
+
+/** Show either the starting line or the panels. */
+function showStarting(waiting) {
+  $('starting').hidden = !waiting;
+  $('charts').hidden = waiting;
+  $('bottom').hidden = waiting;
+}
+
+function renderBanner(payload) {
+  const banner = $('fbanner');
+  const publish = payload.publish;
+  const lines = [];
+  if (payload.reason) lines.push(payload.reason);
+  if (publish && publish.kind === 'tide_estimate_unavailable') {
+    lines.push(`no estimate at the last publish: ${publish.reason || 'no reason recorded'}`);
+  }
+  if (publish && publish.stale) {
+    const quiet = Math.max(0, Math.round(publish.age_sec));
+    lines.push(`no data for ${Math.floor(quiet / 60)} m ${pad(quiet % 60)} s`);
+  }
+  if (payload.catalogue.reason) lines.push(payload.catalogue.reason);
+  if (payload.height && payload.height.fallback) {
+    lines.push('the last publish carried no reflector height, so the zones are sized from the ' +
+               `last one that did, ${fmtSpan(payload.height.age_sec)} ago; zone size goes about ` +
+               'as the square root of the height');
+  }
+  banner.hidden = !lines.length;
+  banner.className = 'banner' + (payload.reason ? ' bad' : '');
+  banner.innerHTML = lines.map(esc).join('<br>');
+}
+
+/** The legend names only the kinds of zone the map is drawing. */
+function renderLegend() {
+  const items = [['active', 'active path']].concat(
+    fres.onlyActive ? [] : [['visible', 'visible path']]);
+  $('flegend').innerHTML = items.map(([cls, text]) =>
+    `<span><i class="swatch ${cls}"></i>${esc(text)}</span>`).join('');
+}
+
+// -- the table -------------------------------------------------------------
+
+//: Column names and widths of the tracks table.
+const TRACK_COLUMNS = [['path', '8%'], ['sat', '12%'], ['band', '18%'],
+                       ['el', '8%'], ['az', '54%']];
+
+/** Whether a track or satellite fed the last publish. */
+const active = (one) => one.state === 'active';
+
+/** A row mark's classes: active or visible, plus waiting when the satellite is
+    waiting on observations, which an active one can be too. */
+const shownAs = (one) => (active(one) ? 'active' : 'visible') + (one.waiting ? ' waiting' : '');
+
+function zoneStyle(one) {
+  const base = active(one) ? ZONE_STYLE.active : ZONE_STYLE.visible;
+  return one.waiting ? Object.assign({}, base, { dashArray: '5 4' }) : base;
+}
+
+//: localStorage key for the choice of zones drawn.
+const SHOW_KEY = 'gnssrefl-live-zones';
+
+/** Draw the active zones alone or every one in view, and say which is in force. */
+function showZones(onlyActive) {
+  fres.onlyActive = onlyActive;
+  for (const button of $('f-show').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed',
+      String((button.dataset.show === 'active') === onlyActive));
+  }
+  renderLegend();
+  // Redraw from what the last poll brought rather than waiting for the next.
+  if (fres.payload && fres.map) updateZones(fres.payload);
+}
+
+/** The choice this viewer made last time, or the active zones alone. */
+function rememberedShow() {
+  try { return localStorage.getItem(SHOW_KEY) !== 'all'; } catch (error) { return true; }
+}
+
+const RISING = new Map([[true, ['↑', 'rising', 'up']], [false, ['↓', 'setting', 'down']]]);
+const TREND = new Map([[1, ['↻', 'azimuth turning clockwise', 'cw']],
+                       [-1, ['↺', 'azimuth turning anticlockwise', 'acw']]]);
+
+/** A direction glyph, or nothing where the direction is unknown. */
+function arrow(table, value) {
+  const found = table.get(value);
+  return found ? `<span class="dir ${found[2]}" title="${found[1]}">${found[0]}</span>` : '';
+}
+
+/** Every band the satellite carries: green where it feeds the estimate or the
+    engine would feed on it, and red where it would not. Hovering one opens the
+    band card. */
+function bandBoxes(track) {
+  return (track.bands || []).map((band) =>
+    `<span class="band ${band.included || band.eligible ? 'in' : 'out'}" ` +
+    `data-sat="${track.satellite}" ` +
+    `data-freq="${band.frequency}" data-path="${track.path_id ?? ''}">` +
+    `${esc(band.label)}</span>`).join('') || '<span style="color:var(--dim)">—</span>';
+}
+
+function trackCells(track) {
+  return [
+    `<i class="mark ${shownAs(track)}"></i>${track.path_id}`,
+    `${constellationBox(track.constellation)}<span class="sat-number">` +
+      `${track.satellite === null ? '—' : track.satellite}</span>`,
+    bandBoxes(track),
+    track.elevation_deg === null ? '—'
+      : num(track.elevation_deg, 1) + '°' + arrow(RISING, track.rising),
+    track.azimuth_deg === null ? '—'
+      : num(track.azimuth_deg, 1) + '°' + arrow(TREND, track.azimuth_trend),
+  ];
+}
+
+/** Why a row's zone is not drawn, as the hover text of the row. */
+function trackNote(track) {
+  return track.note || '';
+}
+
+// -- the zone outline ------------------------------------------------------
+
+//: Corners per zone. A zone is metres across and the map zooms right in, so
+//: the outline is stepped finely enough to look smooth at full zoom.
+const ZONE_CORNERS = 240;
+
+//: The sphere gnssrefl projects its zones onto, in kilometres.
+const EARTH_RADIUS_KM = 6378.14;
+
+/** The ellipse gnssrefl describes, as [latitude, longitude] corners around the
+    antenna in degrees. The construction is gnssrefl's with a finer angular step. */
+function zoneOutline(zone, lat, lon, corners = ZONE_CORNERS) {
+  const angle = (360 - zone.azimuth_deg + 90) * Math.PI / 180;
+  const turnCos = Math.cos(angle), turnSin = Math.sin(angle);
+  const xCentre = zone.centre_m * turnCos, yCentre = zone.centre_m * turnSin;
+  const latRad = lat * Math.PI / 180;
+  const sinLat = Math.sin(latRad), cosLat = Math.cos(latRad);
+  const ring = [];
+  for (let step = 0; step <= corners; step++) {
+    const around = 2 * Math.PI * step / corners;
+    const ex = zone.semi_major_m * Math.cos(around);
+    const ey = zone.semi_minor_m * Math.sin(around);
+    const x = ex * turnCos - ey * turnSin + xCentre;
+    const y = ex * turnSin + ey * turnCos + yCentre;
+    const reach = Math.hypot(x, y) / 1000 / EARTH_RADIUS_KM;
+    const bearing = Math.atan2(x, y);
+    const far = Math.asin(sinLat * Math.cos(reach) + cosLat * Math.sin(reach) * Math.cos(bearing));
+    ring.push([far * 180 / Math.PI, lon + Math.atan2(
+      Math.sin(bearing) * Math.sin(reach) * cosLat,
+      Math.cos(reach) - sinLat * Math.sin(far)) * 180 / Math.PI]);
+  }
+  return ring;
+}
+
+/** The outline for one zone around the antenna this panel is drawn for. */
+function ringFor(zone) {
+  return zoneOutline(zone, fres.antenna[0], fres.antenna[1]);
+}
+
+// -- carrying the sky forward between polls --------------------------------
+
+//: Indices of the table columns advanced between polls.
+const SKY_ELEVATION = 3, SKY_AZIMUTH = 4;
+
+/** How long ago an instant was by the page's server clock, or the age the poll
+    carried when the instant is missing. */
+function aged(instant, fallbackSec) {
+  if (instant !== null && instant !== undefined) return fmtSpan(Math.max(0, skyNow() - instant));
+  return fallbackSec === null || fallbackSec === undefined ? '—' : fmtSpan(fallbackSec);
+}
+
+/** The server's time now as this page reckons it, in seconds. */
+function skyNow() {
+  return Date.now() / 1000 + (fres.clockOffset || 0);
+}
+
+//: How far the page's reckoning of the server clock may drift before it is
+//: reset, in seconds. Polls disagree slightly, and following each one would
+//: make the displayed ages jump at the poll.
+const CLOCK_DRIFT_SEC = 1.5;
+
+/** Adopt the server's clock offset only when it differs from the one held by more than the drift allowed. */
+function syncClock(serverNow) {
+  const offset = serverNow - Date.now() / 1000;
+  if (fres.clockOffset === null || fres.clockOffset === undefined
+      || Math.abs(offset - fres.clockOffset) > CLOCK_DRIFT_SEC) {
+    fres.clockOffset = offset;
+  }
+}
+
+/** A sampled angle carried to now at the rate it had when sampled, or left as
+    sampled once the sample is older than stale seconds, so a stopped stream
+    does not keep moving. */
+function carried(value, rate, sampled, now, stale) {
+  if (value === null || value === undefined) return value;
+  if (rate === null || rate === undefined || sampled === null || sampled === undefined) return value;
+  const elapsed = now - sampled;
+  if (elapsed < 0 || elapsed > stale) return value;
+  return value + rate * elapsed;
+}
+
+/** Rewrite the elevation and azimuth cells from the rates the last poll
+    carried, then the tiles. Nothing is fetched and no zone is redrawn, so it
+    runs every second. */
+function advanceSky() {
+  const payload = fres.payload;
+  if (!payload || !fres.rows.size || state.offline) return;
+  const now = skyNow();
+  const stale = payload.elevation_stale_sec || 300;
+  const entries = payload.tracks.map((one) => [`p${one.path_id}`, one])
+    .concat(payload.visible.map((one) => [`s${one.satellite}`, one]));
+  for (const [key, one] of entries) {
+    const tr = fres.rows.get(key);
+    if (!tr || !tr.cells || !tr.cells.length) continue;
+    const elevation = carried(one.elevation_deg, one.elevation_rate_deg_s,
+                              one.sampled_t, now, stale);
+    if (elevation !== null && elevation !== undefined) {
+      tr.cells[SKY_ELEVATION].innerHTML = num(elevation, 1) + '°' + arrow(RISING, one.rising);
+    }
+    const azimuth = carried(one.azimuth_deg, one.azimuth_rate_deg_s,
+                            one.sampled_t, now, stale);
+    if (azimuth !== null && azimuth !== undefined) {
+      tr.cells[SKY_AZIMUTH].innerHTML = num(((azimuth % 360) + 360) % 360, 1) + '°'
+        + arrow(TREND, one.azimuth_trend);
+    }
+  }
+  renderTiles();   // the tiles age from the same clock as the cells
+}
+
+/** Keyed rows in sections, each under a heading strip, in the order the rows
+    first name them. Cells are rewritten on every call and the table is rebuilt
+    only when the set of rows changes. */
+function renderKeyed(host, store, columns, rows) {
+  const keys = rows.map((row) => `${row.section}:${row.key}`).join('|');
+  if (store.get('$keys') !== keys) {
+    store.clear();
+    store.set('$keys', keys);
+    if (!rows.length) { host.innerHTML = '<div class="empty">nothing</div>'; return; }
+    host.innerHTML = '<table class="ftable"><colgroup>' +
+      columns.map(([, width]) => `<col style="width:${width}">`).join('') +
+      '</colgroup><thead><tr>' +
+      columns.map(([name]) => `<th>${esc(name)}</th>`).join('') +
+      '</tr></thead></table>';
+    const table = host.querySelector('table');
+    const bodies = new Map();
+    for (const row of rows) {
+      let body = bodies.get(row.section);
+      if (!body) {
+        body = document.createElement('tbody');
+        body.dataset.section = row.section;
+        body.innerHTML = `<tr class="section"><th colspan="${columns.length}"></th></tr>`;
+        table.appendChild(body);
+        bodies.set(row.section, body);
+      }
+      const tr = document.createElement('tr');
+      tr.innerHTML = row.cells.map(() => '<td></td>').join('');
+      body.appendChild(tr);
+      store.set(row.key, tr);
+    }
+  }
+  const counts = new Map();
+  for (const row of rows) counts.set(row.section, (counts.get(row.section) || 0) + 1);
+  for (const body of host.querySelectorAll('tbody[data-section]')) {
+    const name = body.dataset.section;
+    const folded = fres.collapsed.has(name);
+    body.classList.toggle('collapsed', folded);
+    body.rows[0].cells[0].innerHTML = `<span class="caret">${folded ? '▸' : '▾'}</span>` +
+      `${esc(name)}<span class="n">${counts.get(name) || 0}</span>`;
+  }
+  for (const row of rows) {
+    const tr = store.get(row.key);
+    if (!tr) continue;
+    tr.className = row.className || '';
+    tr.title = row.title || '';
+    row.cells.forEach((value, index) => { tr.cells[index].innerHTML = value; });
+  }
+}
+
+/** A visible satellite fills the columns it shares with a track. */
+function visibleCells(one) {
+  return [
+    one.path_id == null ? '' : String(one.path_id),
+    `${constellationBox(one.constellation || constellationOf(one.satellite))}` +
+      `<span class="sat-number">${one.satellite}</span>`,
+    bandBoxes(one),
+    num(one.elevation_deg, 1) + '°' + arrow(RISING, one.rising),
+    num(one.azimuth_deg, 1) + '°' + arrow(TREND, one.azimuth_trend),
+  ];
+}
+
+/** One table in two sections: the active tracks, then every other satellite the stream carries. */
+function renderTracks(payload) {
+  const entries = payload.tracks.map((track) => ({
+    key: `p${track.path_id}`, one: track, order: track.path_id,
+    className: (active(track) ? '' : 'visible ') + (track.zone ? '' : 'undrawn'),
+    title: trackNote(track),
+    cells: () => trackCells(track),
+  })).concat(payload.visible.map((one) => ({
+    key: `s${one.satellite}`, one, order: one.satellite,
+    cells: () => visibleCells(one),
+  })));
+  entries.sort((a, b) => (active(b.one) ? 1 : 0) - (active(a.one) ? 1 : 0) || a.order - b.order);
+  const rows = entries.map((entry) => ({
+    key: entry.key, section: active(entry.one) ? 'active' : 'visible',
+    className: entry.className, title: entry.title, cells: entry.cells(),
+  }));
+  const counts = payload.counts;
+  $('ftcount').textContent = rows.length
+    ? `${counts.active} active of ${counts.visible} visible`
+    : 'none';
+  renderKeyed($('ftracks'), fres.rows, TRACK_COLUMNS, rows);
+  for (const row of rows) fres.rows.get(row.key).dataset.rowKey = row.key;
+  advanceSky();   // the poll writes the sampled values; carry them to now at once
+  if (fres.tableHover) highlightRow(fres.tableHover, true);
+  if (fres.mapHover) highlightRow(fres.mapHover, true);
+}
+
+function removeHoverZone() {
+  const layer = fres.zones.get('$hover');
+  if (layer && fres.map) fres.map.removeLayer(layer);
+  fres.zones.delete('$hover');
+}
+
+function syncTableHoverZone() {
+  removeHoverZone();
+  if (!fres.tableHover || !fres.payload || !fres.map) return;
+  const held = fres.zones.get(fres.tableHover);
+  if (held) {
+    held.setStyle({ color: '#f2cc60', weight: 5, opacity: 1 });
+    return;
+  }
+  const visible = fres.payload.visible.find((one) => `s${one.satellite}` === fres.tableHover);
+  if (!visible || !visible.hover_zone) return;
+  const layer = L.polygon(ringFor(visible.hover_zone), {
+    color: '#f2cc60', weight: 5, fill: true, fillColor: '#f2cc60', fillOpacity: .35,
+    smoothFactor: 0,
+  }).addTo(fres.map);
+  layer.bindTooltip(`sat ${visible.satellite} ${visible.constellation || ''} · ${visible.hover_zone.signal}`);
+  bindZoneHover(layer, fres.tableHover);
+  fres.zones.set('$hover', layer);
+}
+
+function clearTableHover() {
+  const key = fres.tableHover;
+  if (fres.tableHover && fres.payload) {
+    const of = fres.payload.tracks.find((one) => `p${one.path_id}` === fres.tableHover)
+      || fres.payload.visible.find((one) => `s${one.satellite}` === fres.tableHover);
+    const layer = fres.zones.get(fres.tableHover);
+    if (layer && of) layer.setStyle(zoneStyle(of));
+  }
+  fres.tableHover = null;
+  if (key && fres.mapHover !== key) highlightRow(key, false);
+  removeHoverZone();
+}
+
+/** A section's strip folds its rows away or brings them back. */
+function bindSections() {
+  $('ftracks').addEventListener('click', (event) => {
+    const strip = event.target.closest && event.target.closest('tr.section');
+    if (!strip) return;
+    const name = strip.parentElement.dataset.section;
+    if (fres.collapsed.has(name)) fres.collapsed.delete(name);
+    else fres.collapsed.add(name);
+    if (fres.payload) renderTracks(fres.payload);
+  });
+}
+
+function bindTrackZoneHover() {
+  const host = $('ftracks');
+  host.addEventListener('mouseover', (event) => {
+    const row = event.target.closest && event.target.closest('tr[data-row-key]');
+    if (!row || row.contains(event.relatedTarget)) return;
+    clearTableHover();
+    fres.tableHover = row.dataset.rowKey;
+    highlightRow(fres.tableHover, true);
+    syncTableHoverZone();
+  });
+  host.addEventListener('mouseout', (event) => {
+    const row = event.target.closest && event.target.closest('tr[data-row-key]');
+    if (!row || row.contains(event.relatedTarget)) return;
+    clearTableHover();
+  });
+}
+
+/** Discard the map and its zones, so the next station's map is built around its own antenna. */
+function resetFresnel() {
+  if (fres.map) fres.map.remove();
+  $('map').innerHTML = '';
+  fres.map = null;
+  fres.zones.clear();
+  fres.rows.clear();
+  fres.antenna = null;
+  fres.fitted = false;
+  fres.payload = null;
+  fres.tableHover = fres.mapHover = null;
+  fres.failed = false;
+}
+
+/** Draw the Fresnel card. A fault in it is caught and shown in its banner, so the plots keep drawing. */
+function renderFresnel(health) {
+  const payload = health && health.fresnel;
+  if (!payload) return;
+  showStarting(startingUp(payload));
+  if (startingUp(payload)) return;
+  try {
+    renderTiles();
+    renderBanner(payload);
+    renderLegend();
+    renderTracks(payload);
+    if (ensureMap(payload.antenna)) updateZones(payload);
+  } catch (error) {
+    fres.failed = true;
+    $('fbanner').hidden = false;
+    $('fbanner').className = 'banner bad';
+    $('fbanner').textContent = `the Fresnel panel failed: ${error && error.message || error}`;
+  }
+}
+
+// --------------------------------------------------------------- band card
+
+const CARD_W = 270, CARD_PAD = 26, PANEL_H = 96;
+const CARD_H = 6 + PANEL_H + 13;
+const SAMPLE_VIEW_DEG = [5, 25];
+const SAMPLE_VIEW_SIN = SAMPLE_VIEW_DEG.map((degrees) => Math.sin(degrees * Math.PI / 180));
+//: Which band the pointer is over, by number rather than by element: the row's
+//: cells are rewritten every tick, so the span itself does not survive.
+const held = { satellite: null, frequency: null, path: null };
+
+//: The band box for a satellite and frequency. A satellite can be listed on
+//: two tracks, so the track held picks the row.
+const bandBox = (satellite, frequency) =>
+  $('ftracks').querySelector(`.band[data-sat="${satellite}"][data-freq="${frequency}"]` +
+                             (held.path ? `[data-path="${held.path}"]` : ''));
+
+function hideBandCard() {
+  clearTimeout(bandWait);
+  held.satellite = held.frequency = held.path = null;
+  $('bandcard').hidden = true;
+}
+
+function placeBandCard(box) {
+  const card = $('bandcard');
+  card.hidden = false;
+  const at = box.getBoundingClientRect();
+  const width = card.offsetWidth, height = card.offsetHeight;
+  card.style.left = `${Math.max(8, Math.min(at.left, innerWidth - width - 8))}px`;
+  card.style.top = at.bottom + 6 + height > innerHeight
+    ? `${Math.max(8, at.top - height - 6)}px` : `${at.bottom + 6}px`;
+}
+
+const axisTick = (value) => Math.abs(value) >= 10 ? value.toFixed(0) : value.toFixed(2);
+
+/** One panel on the shared sin(elevation) axis, its own y scaled to what it holds. */
+function plotPanel(ctx, points, top, xlo, xhi, colour, label, missing) {
+  const left = CARD_PAD, right = CARD_W - 5, bottom = top + PANEL_H;
+  ctx.strokeStyle = '#dfe3e8';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(left - 0.5, top - 0.5, right - left, PANEL_H);
+  ctx.fillStyle = COLOR.dim;
+  if (!points.length) {
+    ctx.fillText(missing || `${label}: none`, left + 4, top + PANEL_H / 2, right - left - 8);
+    return;
+  }
+  let ylo = Infinity, yhi = -Infinity;
+  for (const [, y] of points) {
+    if (y < ylo) ylo = y;
+    if (y > yhi) yhi = y;
+  }
+  if (yhi - ylo < 1e-9) yhi = ylo + 1e-9;
+  const px = (x) => left + (x - xlo) / (xhi - xlo) * (right - left);
+  const py = (y) => bottom - 3 - (y - ylo) / (yhi - ylo) * (PANEL_H - 6);
+  if (ylo < 0 && yhi > 0) {  // a zero line where the values cross zero
+    const zero = Math.round(py(0)) + 0.5;
+    ctx.strokeStyle = '#eef1f4';
+    ctx.beginPath();
+    ctx.moveTo(left, zero);
+    ctx.lineTo(right, zero);
+    ctx.stroke();
+  }
+  ctx.fillStyle = colour;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left, top, right - left, PANEL_H);
+  ctx.clip();
+  for (const [x, y] of points) ctx.fillRect(px(x) - 0.75, py(y) - 0.75, 1.5, 1.5);
+  ctx.restore();
+  ctx.fillStyle = COLOR.dim;
+  ctx.fillText(axisTick(yhi), 1, top + 8);
+  ctx.fillText(axisTick(ylo), 1, bottom - 1);
+  ctx.fillText(label, left + 4, top + 8);
+}
+
+const viewSamples = (payload) => (payload.detrended || []).filter(([sine]) =>
+  sine >= SAMPLE_VIEW_SIN[0] && sine <= SAMPLE_VIEW_SIN[1]);
+
+/** One pass of one band as detrended SNR against sin(elevation). */
+function plotSamples(payload) {
+  const canvas = $('bandplot');
+  const ratio = devicePixelRatio || 1;
+  canvas.width = CARD_W * ratio;
+  canvas.height = CARD_H * ratio;
+  canvas.style.width = `${CARD_W}px`;
+  canvas.style.height = `${CARD_H}px`;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, CARD_W, CARD_H);
+  ctx.font = '9px ui-monospace, Menlo, monospace';
+  const points = viewSamples(payload);
+  if (!points.length) {
+    ctx.fillStyle = COLOR.dim;
+    ctx.fillText(payload.detrend_reason || payload.reason || 'no samples',
+                 4, CARD_H / 2, CARD_W - 8);
+    return;
+  }
+  const [xlo, xhi] = SAMPLE_VIEW_SIN;
+  plotPanel(ctx, points, 6, xlo, xhi, COLOR.edge, 'dSNR V', null);
+  ctx.fillStyle = COLOR.dim;
+  ctx.fillText(`sin ${SAMPLE_VIEW_DEG[0]}°`, CARD_PAD, CARD_H - 3);
+  ctx.textAlign = 'right';
+  ctx.fillText(`sin ${SAMPLE_VIEW_DEG[1]}°`, CARD_W - 5, CARD_H - 3);
+  ctx.textAlign = 'left';
+}
+
+/** The track's ten newest arcs, oldest to newest: green where the engine used the arc, red where it did not. */
+function arcActivity(history) {
+  const arcs = history && history.recent_arcs || [];
+  const cells = [...Array(Math.max(0, 10 - arcs.length)).fill(null), ...arcs.slice(-10)];
+  const fixed = (value) => value === null || value === undefined
+    ? '—' : Number(value).toFixed(2);
+  return '<div class="arc-activity"><span class="arc-activity-label">last 10 arcs</span>' +
+    cells.map((arc) => {
+      if (!arc) return '<span class="arc-cell empty"></span>';
+      const label = `${arc.accepted ? 'used' : esc(arc.reason || 'not used')}; ` +
+        `height ${fixed(arc.height_m)} m; peak to noise ${fixed(arc.peak_to_noise)}`;
+      return `<span class="arc-cell ${arc.accepted ? 'good' : 'bad'}" ` +
+        `title="${esc(label)}" aria-label="${esc(label)}"></span>`;
+    }).join('') + '</div>';
+}
+
+//: The last answer for each band hovered, so a band hovered again is drawn at
+//: once and then brought up to date. The oldest entry is dropped past this many.
+const BAND_CACHE_ENTRIES = 64;
+const bandCache = new Map();
+//: How long a hovered band waits for its fresh answer before the card opens on
+//: the last answer or on placeholders instead.
+const BAND_WAIT_MS = 150;
+let bandWait = null;
+const bandKey = (satellite, frequency, path) =>
+  `${state.station}|${satellite}|${frequency}|${path}`;
+
+/** The card for one band from an answer, dimmed while that answer is an old one. */
+function paintBandCard(payload, satellite, frequency, path, stale) {
+  $('bandcard').classList.toggle('stale', stale);
+  $('bchead').innerHTML = `<b>${path ? `path ${esc(path)} · ` : ''}sat ${satellite} ` +
+    `${esc(payload.band || frequency)}</b>` +
+    ` · ${viewSamples(payload).length} samples` +
+    (payload.span_sec ? ` over ${esc(fmtSpan(payload.span_sec))}` : '');
+  $('bcfoot').textContent = 'sin(elevation)';
+  $('bcactivity').innerHTML = arcActivity(payload.history);
+  plotSamples(payload);
+}
+
+/** The card at its full size before the first answer for a band arrives, so it
+    opens at once and fills in place. */
+function pendingBandCard(satellite, frequency, label, path) {
+  $('bandcard').classList.remove('stale');
+  $('bchead').innerHTML = `<b>${path ? `path ${esc(path)} · ` : ''}sat ${satellite} ` +
+    `${esc(label)}</b> · loading`;
+  $('bcfoot').textContent = 'sin(elevation)';
+  $('bcactivity').innerHTML = arcActivity(null);
+  plotSamples({ detrended: [], reason: 'loading samples' });
+}
+
+async function drawBandCard() {
+  const { satellite, frequency, path } = held;
+  if (satellite === null) return;
+  let payload;
+  try {
+    payload = await getJSON(
+      `/api/live/${encodeURIComponent(state.station)}/samples?satellite=${satellite}` +
+      `&frequency=${frequency}&path=${path}`);
+    const key = bandKey(satellite, frequency, path);
+    bandCache.delete(key);
+    bandCache.set(key, payload);
+    if (bandCache.size > BAND_CACHE_ENTRIES) bandCache.delete(bandCache.keys().next().value);
+  } catch (error) {
+    payload = { detrended: [], reason: String(error.message || error) };
+  }
+  if (held.satellite !== satellite || held.frequency !== frequency) return;
+  clearTimeout(bandWait);
+  paintBandCard(payload, satellite, frequency, path, false);
+  const box = bandBox(satellite, frequency);
+  if (box) placeBandCard(box);
+}
+
+/** After a poll redraws the rows, refetch the card for the band held, or hide
+    it when that band's box has gone. */
+function refreshBandCard() {
+  if (held.satellite === null) return;
+  if (!bandBox(held.satellite, held.frequency)) return hideBandCard();
+  drawBandCard();
+}
+
+function bindBandCard() {
+  const host = $('ftracks');
+  host.addEventListener('mouseover', (event) => {
+    const box = event.target.closest && event.target.closest('.band');
+    if (!box) return hideBandCard();
+    const satellite = Number(box.dataset.sat), frequency = Number(box.dataset.freq);
+    if (held.satellite === satellite && held.frequency === frequency) return;
+    held.satellite = satellite;
+    held.frequency = frequency;
+    const path = held.path = box.dataset.path || '';
+    const label = box.textContent;
+    // Hide the card, which shows another band, until this band has something to show.
+    $('bandcard').hidden = true;
+    clearTimeout(bandWait);
+    bandWait = setTimeout(() => {
+      if (held.satellite !== satellite || held.frequency !== frequency) return;
+      const known = bandCache.get(bandKey(satellite, frequency, path));
+      if (known) paintBandCard(known, satellite, frequency, path, true);
+      else pendingBandCard(satellite, frequency, label, path);
+      const now = bandBox(satellite, frequency);
+      if (now) placeBandCard(now);
+    }, BAND_WAIT_MS);
+    drawBandCard();
+  });
+  host.addEventListener('mouseleave', hideBandCard);
+}
+
+// -------------------------------------------------------------------- poll
+
+/** Show or clear the offline banner. While offline the action buttons are
+    disabled; renderHealth sets them again once a poll succeeds. */
+function setOffline(reason) {
+  if (state.offline === reason) return;
+  state.offline = reason;
+  document.body.classList.toggle('offline', Boolean(reason));
+  $('offline').textContent = reason || '';
+  if (!reason) return;
+  for (const id of ['start', 'stop', 'bootstrap-low', 'bootstrap-high', 'bootstrap-days']) {
+    const button = $(id);
+    if (button) button.disabled = true;
+  }
+}
+
+
+async function tick() {
+  clearTimeout(state.timer);
+  const station = state.station;
+  try {
+    const payload = await getJSON(`/api/live/${encodeURIComponent(station)}`);
+    // A poll that left before the station changed is dropped, and the newer poll keeps the timer.
+    if (station !== state.station) return;
+    setOffline(null);
+    state.health = payload;
+    state.now = payload.now;
+    syncClock(payload.now);
+    renderHealth(payload);
+    renderFresnel(payload);
+    refreshBandCard();
+    const name = payload.run ? payload.run.name : null;
+    const changed = name !== state.run;
+    state.run = name;
+    if (payload.run) state.span = payload.run.span.slice();
+    state.dataStart = payload.gauge ? payload.gauge.first : null;
+    if (state.follow) followView();
+    if (changed) { state.series = null; rebuild(); }
+    if (state.follow || changed) fetchSeries();
+    else refresh();
+  } catch (error) {
+    if (station !== state.station) return;
+    setOffline(`not reading the server: ${String(error.message || error)}. `
+               + 'Nothing below is current. Retrying every few seconds.');
+  }
+  state.timer = setTimeout(tick, TICK_MS);
+}
+
+// -------------------------------------------------------------------- boot
+
+function bindKeys() {
+  window.addEventListener('keydown', (event) => {
+    if (event.target.tagName === 'SELECT' || event.target.tagName === 'INPUT') return;
+    const [a, b] = state.view, width = b - a;
+    if (event.key === 'ArrowLeft') setView(a - width * 0.3, b - width * 0.3, true);
+    else if (event.key === 'ArrowRight') setView(a + width * 0.3, b + width * 0.3, true);
+    else if (event.key === '+' || event.key === '=') setView(a + width * 0.2, b - width * 0.2, true);
+    else if (event.key === '-') setView(a - width * 0.3, b + width * 0.3, true);
+    else if (event.key === 'r') setFollow(true);
+    else return;
+    event.preventDefault();
+  });
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      rebuild();
+      if (fres.map) fres.map.invalidateSize();
+    }, 150);
+  });
+}
+
+async function start() {
+  state.plots = rememberedPlots();
+  state.zone = rememberedZone();
+  bindKeys();
+  bindBandCard();
+  bindTrackZoneHover();
+  bindSections();
+  setInterval(advanceSky, 1000);
+  paintFollow();
+  paintWindow();
+  paintZone();
+  paintClock();
+  setInterval(paintClock, 1000);
+  $('zone').addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-zone]');
+    if (button && button.dataset.zone !== state.zone) showZone(button.dataset.zone);
+  });
+  $('live').addEventListener('click', () => { if (!state.follow) setFollow(true); });
+  $('f-recentre').addEventListener('click', () => {
+    if (fres.map && fres.antenna) fres.map.setView(fres.antenna, fres.zoom);
+  });
+  showZones(rememberedShow());
+  $('f-show').addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-show]');
+    if (!button) return;
+    try { localStorage.setItem(SHOW_KEY, button.dataset.show); } catch (error) { /* not kept */ }
+    showZones(button.dataset.show === 'active');
+  });
+  $('charts').addEventListener('click', (event) => {
+    const button = event.target.closest('#window button[data-sec]');
+    if (!button) return;
+    state.windowSec = Number(button.dataset.sec);
+    state.autoWindow = false;
+    paintWindow();
+    // Following, the window ends now; held, it keeps the end it was held at.
+    if (state.follow) followView();
+    else state.view = [state.view[1] - state.windowSec, state.view[1]];
+    refresh();
+    requestSeries();
+  });
+  $('start').addEventListener('click', async () => {
+    $('start').disabled = true;
+    state.refusal = '';
+    try { await post(`/api/live/${encodeURIComponent(state.station)}/start`, {}); }
+    catch (error) { state.refusal = String(error.message || error); }
+    tick();
+  });
+  /** Name the chosen bootstrap length beside the slider and in the low rate button's hint. */
+  const paintDays = () => {
+    const days = Number($('bootstrap-days').value);
+    $('bootstrap-days-label').textContent = `${days} days`;
+    $('bootstrap-low').title = `30-second GA archive; about ${days} files`;
+  };
+  $('bootstrap-days').addEventListener('input', paintDays);
+  paintDays();
+  for (const rate of ['low', 'high']) {
+    $(`bootstrap-${rate}`).addEventListener('click', async () => {
+      $('bootstrap-low').disabled = $('bootstrap-high').disabled = true;
+      state.refusal = '';
+      try {
+        const days = Number($('bootstrap-days').value);
+        await post(`/api/live/${encodeURIComponent(state.station)}/bootstrap`, {rate, days});
+      } catch (error) {
+        state.refusal = String(error.message || error);
+        $('bootstrap-low').disabled = $('bootstrap-high').disabled = false;
+      }
+      tick();
+    });
+  }
+  $('stop').addEventListener('click', async () => {
+    $('stop').disabled = true;
+    state.refusal = '';
+    try { await post(`/api/live/${encodeURIComponent(state.station)}/stop`, {}); }
+    catch (_) { /* it may already have ended */ }
+    tick();
+  });
+
+  // Only stations the caster streams are offered, since only they can run live.
+  const stations = await getJSON('/api/stations');
+  stations.stations = stations.stations.filter((one) => one.ntrip && one.ntrip.streaming);
+  const streaming = () => getJSON('/api/streaming').then((payload) => payload.stations).catch(() => []);
+  const first = await streaming();
+  // A page opened without a station shows the first one streaming.
+  const asked = new URLSearchParams(location.search).get('station');
+  state.station = (asked || first[0] || 'flnd').toLowerCase();
+  state.stations = stations.stations;
+  const select = $('station');
+  if (!stations.stations.some((s) => s.code === state.station)) state.station = 'flnd';
+  const sorted = stations.stations.slice().sort((a, b) => a.code.localeCompare(b.code));
+  const option = (s) => `<option value="${esc(s.code)}">${esc(s.code)} ${esc(s.name)}</option>`;
+  let listed = null;
+  // Streaming stations lead the list and an open list is left alone.
+  const listStations = (live) => {
+    const key = live.join(' ');
+    if (key === listed || document.activeElement === select) return;
+    listed = key;
+    const on = sorted.filter((s) => live.includes(s.code));
+    const off = sorted.filter((s) => !live.includes(s.code));
+    select.innerHTML = on.length
+      ? `<optgroup label="🔴 Streaming now">${on.map(option).join('')}</optgroup>`
+        + `<optgroup label="Other stations">${off.map(option).join('')}</optgroup>`
+      : sorted.map(option).join('');
+    select.value = state.station;
+  };
+  listStations(first);
+  setInterval(async () => listStations(await streaming()), 60000);
+  const named = new Map(stations.stations.map((s) => [s.code, s.name]));
+  // The tab title names the station on screen.
+  const nameTab = () => {
+    document.title = `Live Viewer - ${named.get(state.station) || state.station.toUpperCase()}`;
+  };
+  select.value = state.station;
+  nameTab();
+  select.addEventListener('change', () => {
+    state.station = select.value;
+    nameTab();
+    state.refusal = '';
+    history.replaceState(null, '', `/live?station=${encodeURIComponent(state.station)}`);
+    state.run = null;
+    state.series = null;
+    resetFresnel();
+    rebuild();
+    tick();
+  });
+  tick();
+}
+start();
+
+fetch('/api/engine').then(r => r.json()).then(e => {
+  document.getElementById('engine').textContent = 'Engine: ' + e.title + ' ' + e.version;
+}).catch(() => {});
+</script>

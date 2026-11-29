@@ -1,0 +1,237 @@
+"""Serve the station map and the live viewer, and run the live stations behind them."""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import signal
+import sys
+import threading
+import traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, unquote, urlparse
+
+from .. import engines, workspace
+from ..manage import download, services
+
+HERE = Path(__file__).resolve().parent
+#: The stations on the map.
+STATIONS = HERE.parent / 'stations.json'
+DEFAULT_POINTS = 3000
+MAX_POINTS = 20000
+
+#: The only files served from ``vendor/``: uPlot 1.6.32 (MIT) and Leaflet 1.9.4 (BSD-2-Clause).
+VENDOR = {
+    'uPlot.iife.min.js': 'text/javascript; charset=utf-8',
+    'uPlot.min.css': 'text/css; charset=utf-8',
+    'leaflet.js': 'text/javascript; charset=utf-8',
+    'leaflet.css': 'text/css; charset=utf-8',
+}
+
+
+class Application:
+    """The stations on the map and the service that manages their streams and engines."""
+
+    def __init__(self) -> None:
+        stations = {item['code']: item for item in
+                    json.loads(STATIONS.read_text())['stations']}
+        self.live = services.LiveService(workspace.root(), stations)
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = 'ReflectorBase'
+    protocol_version = 'HTTP/1.1'
+    application: Application
+
+    def log_message(self, fmt: str, *args: Any) -> None:
+        pass
+
+    def do_GET(self) -> None:
+        parsed = urlparse(self.path)
+        route = unquote(parsed.path)
+        query = parse_qs(parsed.query)
+        try:
+            if route in ('/', '/live', '/live.html'):
+                return self.send_file(HERE / 'live.html', 'text/html; charset=utf-8')
+            if route in ('/stations', '/stations.html'):
+                return self.send_file(HERE / 'stations.html', 'text/html; charset=utf-8')
+            if route in ('/favicon.svg', '/favicon.ico'):
+                return self.send_file(HERE / 'favicon.svg', 'image/svg+xml')
+            if route.startswith('/vendor/'):
+                name = route[len('/vendor/'):]
+                if name not in VENDOR:
+                    return self.send_error(404, 'not a vendored file')
+                return self.send_file(HERE / 'vendor' / name, VENDOR[name])
+            if route == '/api/engine':
+                return self.send_json(engines.current().describe())
+            if route == '/api/stations':
+                return self.send_file(STATIONS, 'application/json; charset=utf-8')
+            if route == '/api/streaming':
+                return self.send_json(self.application.live.streaming())
+            if route.startswith('/api/live/'):
+                return self.live_route(route[len('/api/live/'):], query)
+            self.send_error(404, 'no such route')
+        except KeyError as error:
+            self.send_error(404, f'not found: {error}')
+        except ValueError as error:
+            self.send_error(400, str(error))
+        except BrokenPipeError:
+            pass
+        except Exception:
+            traceback.print_exc()
+            self.send_error(500, 'server error')
+
+    def do_POST(self) -> None:
+        route = unquote(urlparse(self.path).path)
+        try:
+            body = self.read_body()
+            if route == '/api/live-keep':
+                return self.send_json(self.application.live.keep_alive())
+            if route.startswith('/api/live/'):
+                station, _, action = route[len('/api/live/'):].partition('/')
+                if action == 'start':
+                    return self.send_json(self.application.live.start(station))
+                if action == 'bootstrap':
+                    return self.send_json(self.application.live.bootstrap(
+                        station, str(body.get('rate') or 'low'), body.get('days')))
+                if action == 'regenerate':
+                    return self.send_json(self.application.live.regenerate(
+                        station, str(body.get('rate') or 'low'), body.get('days')))
+                if action == 'stop':
+                    return self.send_json(self.application.live.stop(station))
+            self.send_error(404, 'no such route')
+        except ValueError as error:
+            self.send_error(400, str(error))
+        except RuntimeError as error:
+            self.send_error(409, str(error))
+        except BrokenPipeError:
+            pass
+        except Exception:
+            traceback.print_exc()
+            self.send_error(500, 'server error')
+
+    def read_body(self) -> dict[str, Any]:
+        length = int(self.headers.get('Content-Length') or 0)
+        if length <= 0:
+            return {}
+        if length > 64 * 1024:
+            raise ValueError('request body too large')
+        payload = json.loads(self.rfile.read(length).decode('utf-8'))
+        if not isinstance(payload, dict):
+            raise ValueError('expected a JSON object')
+        return payload
+
+    def live_route(self, tail: str, query: dict[str, list[str]]) -> None:
+        station, _, action = tail.partition('/')
+        if action == '':
+            return self.send_json(self.application.live.snapshot(station))
+        if action == 'window':
+            start, stop, points = self.window(query)
+            return self.send_json(self.application.live.window(station, start, stop, points))
+        if action == 'samples':
+            try:
+                satellite = int(query.get('satellite', [''])[0])
+                frequency = int(query.get('frequency', [''])[0])
+            except ValueError:
+                raise ValueError('satellite and frequency must both be whole numbers')
+            path = query.get('path', [''])[0]
+            path_id = int(path) if path.lstrip('-').isdigit() else None
+            return self.send_json(self.application.live.samples(
+                station, satellite, frequency, path_id))
+        self.send_error(404, 'no such route')
+
+    @staticmethod
+    def window(query: dict[str, list[str]]) -> tuple[float | None, float | None, int]:
+        start_text = query.get('from', [''])[0]
+        stop_text = query.get('to', [''])[0]
+        start = float(start_text) if start_text else None
+        stop = float(stop_text) if stop_text else None
+        points = min(MAX_POINTS, max(50, int(query.get('points', [DEFAULT_POINTS])[0])))
+        return start, stop, points
+
+    def send_json(self, payload: Any) -> None:
+        body = json.dumps(payload, allow_nan=False, default=_plain).encode('utf-8')
+        self.send_body(body, 'application/json; charset=utf-8')
+
+    def send_file(self, path: Path, content_type: str) -> None:
+        if not path.exists():
+            return self.send_error(404, f'missing {path.name}')
+        self.send_body(path.read_bytes(), content_type)
+
+    def send_body(self, body: bytes, content_type: str) -> None:
+        headers = [('Content-Type', content_type), ('Cache-Control', 'no-store')]
+        if 'gzip' in self.headers.get('Accept-Encoding', '') and len(body) > 4096:
+            body = gzip.compress(body, 5)
+            headers.append(('Content-Encoding', 'gzip'))
+        self.send_response(200)
+        for key, value in headers:
+            self.send_header(key, value)
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def _plain(value: Any) -> Any:
+    if isinstance(value, Path):
+        return str(value)
+    raise TypeError(f'{type(value).__name__} is not JSON')
+
+
+def make_server(host: str, port: int) -> ThreadingHTTPServer:
+    handler = type('BoundHandler', (Handler,), {'application': Application()})
+    return ThreadingHTTPServer((host, port), handler)
+
+
+class Shutdown:
+    """Stop the live stations once when the server stops, however many signals arrive."""
+
+    def __init__(self, application: Any) -> None:
+        self.application = application
+        self.asked = False
+        self.stopped = False
+
+    def ask(self, *_: Any) -> None:
+        """Leave ``serve_forever`` on the first signal and ignore the rest."""
+        if self.asked:
+            return
+        self.asked = True
+        raise KeyboardInterrupt
+
+    def run(self) -> None:
+        """Stop every live session, so no engine outlives the server that started it."""
+        if self.stopped:
+            return
+        self.stopped = True
+        self.application.live.stop_all()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog='reflectorbase serve', description=__doc__)
+    parser.add_argument('--host', default='127.0.0.1')
+    parser.add_argument('--port', type=int, default=8001)
+    args = parser.parse_args(argv)
+
+    download.use_environment(workspace.root() / 'data' / 'refl_code')
+    server = make_server(args.host, args.port)
+    engine = engines.current()
+    print(f'ReflectorBase on http://{args.host}:{args.port}/  engine: {engine.title} {engine.version}', flush=True)
+    application = server.RequestHandlerClass.application
+    threading.Thread(target=application.live.warm_forever, daemon=True).start()
+    # the stations streaming when the server last stopped stream again
+    threading.Thread(target=application.live.keep_alive, daemon=True).start()
+    stop = Shutdown(application)
+    signal.signal(signal.SIGTERM, stop.ask)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print()
+    finally:
+        stop.run()
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

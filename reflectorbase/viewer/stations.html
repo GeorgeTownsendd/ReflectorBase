@@ -1,0 +1,224 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Station Map</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/vendor/leaflet.css">
+<script src="/vendor/leaflet.js"></script>
+<style>
+  :root {
+    --ink: #16181d; --dim: #6b7280; --line: #dfe3e8; --bg: #ffffff; --panel: #fafbfc;
+    --edge: #1f6feb; --bad: #cf222e; --warn: #9a6700; --live: #1a7f37; --sea: #eaf0f4;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; display: flex; flex-direction: column;
+         font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+         color: var(--ink); background: var(--bg); }
+  header { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: baseline;
+           padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 14px; margin: 0; font-weight: 650; letter-spacing: .02em; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; }
+  nav a { font-size: 12px; color: var(--dim); text-decoration: none; padding: 3px 9px;
+          border: 1px solid var(--line); border-radius: 5px; background: #fff; }
+  nav a:hover { background: var(--panel); color: var(--ink); text-decoration: none; }
+  nav a.on { color: var(--edge); border-color: #bcd4f7; background: #f2f7ff; font-weight: 600; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim);
+          background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; }
+  .chip b { color: var(--ink); font-weight: 600; }
+  #body { flex: 1; display: flex; min-height: 0; }
+  #side { width: 300px; flex: none; overflow: auto; border-right: 1px solid var(--line);
+          background: var(--panel); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px;
+         vertical-align: -1px; border: 2px solid transparent; }
+  .dot.live { background: var(--live); }
+  .row { display: flex; gap: 6px; align-items: baseline; padding: 3px 10px; cursor: pointer;
+         border-bottom: 1px solid var(--line); }
+  .row:hover { background: #fff; }
+  .row.on { background: #fff; box-shadow: inset 3px 0 0 var(--edge); }
+  .row .code { font: 11px ui-monospace, Menlo, monospace; font-weight: 650; }
+  .row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #map { flex: 1; min-width: 0; background: var(--sea); }
+  .fail { padding: 14px; color: var(--bad); }
+  .leaflet-container { font: inherit; }
+  .leaflet-popup-content { margin: 10px 12px; width: 300px !important; }
+  .pop .ptitle { font-size: 13px; font-weight: 650; }
+  .pop .ptitle .code { font: 11px ui-monospace, Menlo, monospace; color: var(--dim); font-weight: 600; }
+  .pop .tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+  .pop .tag { font: 10px/1.6 ui-monospace, Menlo, monospace; border: 1px solid var(--line);
+              border-radius: 4px; padding: 0 5px; color: var(--dim); background: var(--panel); }
+  .pop .tag.live { color: var(--live); border-color: #a9d8b8; }
+  /* Whether the station can be bootstrapped, shown above the detail table. */
+  .pop .verdict { margin: 7px 0 2px; padding: 6px 8px; border-radius: 5px; font-weight: 600;
+                  border: 1px solid var(--line); background: var(--panel); }
+  .pop .verdict.yes { color: var(--live); border-color: #a9d8b8; background: #f1f8f3; }
+  .pop .verdict small { display: block; font-weight: 400; color: var(--dim); margin-top: 2px; }
+  .pop table { border-collapse: collapse; margin: 4px 0; width: 100%; }
+  .pop th { text-align: left; font-weight: 500; color: var(--dim); padding: 1px 8px 1px 0;
+            white-space: nowrap; }
+  .pop td { text-align: left; font: 11px ui-monospace, Menlo, monospace; padding: 1px 0; }
+  .pop .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px;
+                  border-top: 1px solid var(--line); padding-top: 9px; }
+</style>
+
+<header>
+  <h1>ReflectorBase</h1>
+  <nav>
+    <a href="/stations" class="on">Stations</a>
+    <a href="/live">Live Viewer</a>
+  </nav>
+  <div class="chips" id="meta"></div>
+</header>
+<div id="body">
+  <div id="side">
+    <div id="list"></div>
+  </div>
+  <div id="map"></div>
+</div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const COLOR = { live: '#1a7f37' };
+const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+
+const state = { map: null, markers: new Map() };
+
+// ---------------------------------------------------------------- utilities
+
+const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
+
+const latlon = (lat, lon) => `${lat.toFixed(5)} ${lon.toFixed(5)}`;
+
+/** Continue longitudes past 180 when that keeps a set straddling the dateline in one piece. */
+function projector(stations) {
+  const lons = stations.map((station) => station.lon);
+  if (!lons.length) return (lon) => lon;
+  const east = (lon) => lon < 0 ? lon + 360 : lon;
+  const span = (values) => Math.max(...values) - Math.min(...values);
+  return span(lons.map(east)) < span(lons) ? east : (lon) => lon;
+}
+
+// -------------------------------------------------------------------- popup
+
+/** The stream the station is followed on. */
+function verdictHTML(station) {
+  return `<div class="verdict yes">streaming
+    <small>the caster broadcasts ${esc(station.ntrip.mountpoint)}</small></div>`;
+}
+
+function popupHTML(station) {
+  const providers = [station.provider, ...(station.alternative_providers || [])].filter(Boolean);
+  const tags = ['<span class="tag live">live</span>'];
+  if (station.igs) tags.push(`<span class="tag">${esc(station.igs)}</span>`);
+  for (const name of providers) tags.push(`<span class="tag">${esc(name)}</span>`);
+  const ntrip = station.ntrip;
+  const rows = [['position', latlon(station.lat, station.lon)]];
+  if (station.reflector_height_m != null) {
+    rows.push(['reflector height', `${station.reflector_height_m.toFixed(2)} m`]);
+  }
+  if (ntrip) rows.push(['mountpoint', ntrip.mountpoint]);
+  if (ntrip && ntrip.streaming) {
+    rows.push(['format', ntrip.format]);
+    rows.push(['constellations', ntrip.nav]);
+    if (ntrip.identifier) rows.push(['caster calls it', ntrip.identifier]);
+  }
+  const live = `<a href="/live?station=${encodeURIComponent(station.code)}">open live viewer</a>`;
+  return `<div class="pop">
+    <div class="ptitle">${esc(station.name)} <span class="code">${esc(station.code)}</span></div>
+    <div class="tags">${tags.join('')}</div>
+    ${verdictHTML(station)}
+    <table><tbody>${rows.map(([key, value]) =>
+      `<tr><th>${key}</th><td>${esc(value)}</td></tr>`).join('')}</tbody></table>
+    <div class="actions">${live}</div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------- map
+
+/** How a station's marker is drawn. */
+function markerStyle() {
+  return { radius: 7, weight: 2, color: COLOR.live, fillColor: COLOR.live,
+           fillOpacity: .7, opacity: .95 };
+}
+
+function drawMap(stations) {
+  const map = L.map('map').setView([-25, 153], 4);
+  L.tileLayer(TILES, { attribution: ATTRIBUTION, maxZoom: 18 }).addTo(map);
+  const at = projector(stations);
+  for (const station of stations) {
+    const marker = L.circleMarker([station.lat, at(station.lon)], markerStyle())
+      .bindPopup(popupHTML(station), { maxWidth: 340, minWidth: 300 })
+      .bindTooltip(`${station.code} ${station.name}`)
+      .addTo(map);
+    marker.on('popupopen', () => {
+      paintSelected(station.code);
+    });
+    state.markers.set(station.code, marker);
+  }
+  if (stations.length) {
+    map.fitBounds(L.latLngBounds(stations.map((station) => [station.lat, at(station.lon)])).pad(0.12));
+  }
+  state.map = map;
+}
+
+function select(code) {
+  const marker = state.markers.get(code);
+  if (!marker) return;
+  state.map.setView(marker.getLatLng(), Math.max(state.map.getZoom(), 8));
+  marker.openPopup();
+}
+
+function paintSelected(code) {
+  for (const row of document.querySelectorAll('#list .row')) {
+    row.classList.toggle('on', row.dataset.code === code);
+  }
+}
+
+// --------------------------------------------------------------------- list
+
+function renderMeta(data) {
+  const chips = [
+    ['stations', data.stations.length],
+    ['generated', data.generated_utc],
+  ];
+  $('meta').innerHTML = chips.map(([key, value]) =>
+    `<span class="chip">${esc(key)} <b>${esc(value)}</b></span>`).join('');
+}
+
+function renderList(data) {
+  const rows = data.stations.slice().sort((a, b) => a.name.localeCompare(b.name));
+  $('list').innerHTML = rows.map((station) =>
+    `<div class="row" data-code="${esc(station.code)}">` +
+    `<i class="dot live"></i><span class="code">${esc(station.code)}</span>` +
+    `<span class="name">${esc(station.name)}</span>` +
+    '</div>').join('');
+  for (const row of document.querySelectorAll('#list .row')) {
+    row.addEventListener('click', () => select(row.dataset.code));
+  }
+}
+
+// --------------------------------------------------------------------- boot
+
+async function start() {
+  const response = await fetch('/api/stations');
+  if (!response.ok) {
+    $('map').innerHTML = `<p class="fail">/api/stations: ${response.status}</p>`;
+    return;
+  }
+  const data = await response.json();
+  // Only stations the caster streams are shown, since only they can run live.
+  data.stations = data.stations.filter((one) => one.ntrip && one.ntrip.streaming);
+  renderMeta(data);
+  renderList(data);
+  if (!window.L) {
+    $('map').innerHTML = '<p class="fail">/vendor/leaflet.js did not load; the list still works</p>';
+    return;
+  }
+  drawMap(data.stations);
+}
+start();
+</script>

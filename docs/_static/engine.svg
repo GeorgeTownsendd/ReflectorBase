@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1130 300" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="An estimator is a black box: SNR observations and optional additional inputs go in, a run directory of estimates comes out, and the viewer presents what is in it">
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#44505c"/>
+    </marker>
+  </defs>
+  <rect width="1130" height="300" fill="#ffffff"/>
+
+  <!-- inputs -->
+  <rect x="20" y="62" width="200" height="66" rx="8" fill="#a3d9b1" stroke="#2f855a" stroke-width="1.5"/>
+  <text x="120" y="92" font-size="15" font-weight="700" text-anchor="middle" fill="#1f2933">SNR observations</text>
+  <text x="120" y="112" font-size="12" text-anchor="middle" fill="#243b53">required</text>
+
+  <rect x="20" y="172" width="200" height="66" rx="8" fill="#ffffff" stroke="#2f855a" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="120" y="202" font-size="15" font-weight="700" text-anchor="middle" fill="#1f2933">additional inputs</text>
+  <text x="120" y="222" font-size="12" text-anchor="middle" fill="#243b53">optional, such as station limits</text>
+
+  <!-- engine -->
+  <rect x="290" y="24" width="280" height="252" rx="10" fill="#fdf3e1" stroke="#c98a1b" stroke-width="1.5"/>
+  <text x="310" y="50" font-size="17" font-weight="700" fill="#7a4f05">Engine: estimator</text>
+  <rect x="320" y="70" width="220" height="160" rx="8" fill="#1f2933" stroke="#000000"/>
+  <text x="430" y="146" font-size="18" font-weight="700" text-anchor="middle" fill="#ffffff">estimator</text>
+  <text x="430" y="170" font-size="12" text-anchor="middle" fill="#cbd2d9">a black box</text>
+  <text x="430" y="258" font-size="12" text-anchor="middle" fill="#7a4f05">how it works is the engine's own business</text>
+
+  <!-- run directory -->
+  <rect x="640" y="40" width="200" height="220" rx="10" fill="#e3f0fb" stroke="#2b6cb0" stroke-width="1.5"/>
+  <text x="740" y="68" font-size="16" font-weight="700" text-anchor="middle" fill="#1a4971">run directory</text>
+  <rect x="660" y="84" width="160" height="34" rx="6" fill="#9cc7f0" stroke="#2b6cb0"/>
+  <text x="740" y="106" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2933">nowcast</text>
+  <rect x="660" y="126" width="160" height="34" rx="6" fill="#9cc7f0" stroke="#2b6cb0"/>
+  <text x="740" y="148" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2933">lagged estimates</text>
+  <rect x="660" y="168" width="160" height="34" rx="6" fill="#ffffff" stroke="#2b6cb0" stroke-dasharray="5 4"/>
+  <text x="740" y="190" font-size="13" text-anchor="middle" fill="#1f2933">arcs</text>
+  <rect x="660" y="210" width="160" height="34" rx="6" fill="#ffffff" stroke="#2b6cb0" stroke-dasharray="5 4"/>
+  <text x="740" y="232" font-size="13" text-anchor="middle" fill="#1f2933">tracks</text>
+
+  <!-- arrows -->
+  <line x1="222" y1="95" x2="316" y2="125" stroke="#44505c" stroke-width="1.8" marker-end="url(#tip)"/>
+  <line x1="222" y1="205" x2="316" y2="175" stroke="#44505c" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#tip)"/>
+  <line x1="542" y1="150" x2="636" y2="150" stroke="#44505c" stroke-width="1.8" marker-end="url(#tip)"/>
+  <line x1="842" y1="150" x2="906" y2="150" stroke="#44505c" stroke-width="1.8" marker-end="url(#tip)"/>
+
+  <!-- viewer -->
+  <rect x="910" y="24" width="200" height="252" rx="10" fill="#fdf3e1" stroke="#c98a1b" stroke-width="1.5"/>
+  <text x="926" y="50" font-size="17" font-weight="700" fill="#7a4f05">Engine: viewer</text>
+  <rect x="930" y="70" width="160" height="160" rx="8" fill="#f7c873" stroke="#c98a1b" stroke-dasharray="6 4"/>
+  <text x="1010" y="138" font-size="18" font-weight="700" text-anchor="middle" fill="#1f2933">viewer</text>
+  <text x="1010" y="162" font-size="12" text-anchor="middle" fill="#3e4c59">presents what is in</text>
+  <text x="1010" y="178" font-size="12" text-anchor="middle" fill="#3e4c59">the run directory</text>
+  <text x="1010" y="250" font-size="12" text-anchor="middle" fill="#7a4f05">a default viewer is provided</text>
+  <text x="1010" y="266" font-size="12" text-anchor="middle" fill="#7a4f05">by ReflectorBase</text>
+</svg>

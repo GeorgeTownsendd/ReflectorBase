@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reflectorbase"
+version = "0.1.0"
+description = "Real-time GNSS-IR processing from an NTRIP stream"
+license = "GPL-3.0-or-later"
+requires-python = ">=3.11"
+dependencies = [
+    # gnssrefl with stream2snr and two invsnr input fixes, until they are in a release
+    "gnssrefl @ git+https://github.com/GeorgeTownsendd/gnssrefl@dbd0df44b1d524d00ed16ebd25fc18dc9463dd37",
+    "numpy",
+    "scipy",
+]
+
+[project.scripts]
+reflectorbase = "reflectorbase.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["reflectorbase*"]
+
+[tool.setuptools.package-data]
+reflectorbase = ["stations.json", "viewer/*.html", "viewer/*.svg", "viewer/vendor/*"]

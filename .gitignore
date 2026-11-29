@@ -1,0 +1,10 @@
+data/
+
+# Engines cloned in beside the demo engine are their own repositories
+/engines/*
+!/engines/live-invsnr-demo/
+__pycache__/
+*.egg-info/
+venv/
+.pytest_cache/
+build/
