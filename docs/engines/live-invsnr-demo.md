@@ -30,8 +30,8 @@ At each publish the engine:
 
 1. takes the SNR rows of the last nine hours that lie inside the station's
    elevation and azimuth limits;
-2. cuts them into arcs, one satellite on one signal rising or setting, and
-   removes a cubic polynomial in sin(elevation) from each;
+2. cuts them into arcs with gnssrefl's `extract_arcs`, one satellite on one
+   signal rising or setting, each with its trend removed;
 3. finds each arc's reflector height from its periodogram, and sets aside arcs
    whose peak is weak, whose height sits at a limit, or whose height is far from
    the curve through the others;
@@ -92,12 +92,18 @@ by hand.
 | lagged estimate | the fitted curve one hour before the publish instant |
 | SNR sampling | one instant in every 30 seconds |
 
-A track here is a satellite. A satellite counts as active while one of its arcs
-is in the fit and its newest row is under ten minutes old. The engine learns
+A track is the passes of one satellite, rising or setting, that begin at the
+same azimuth, to within the 5 degrees gnssrefl's `tracks` matches arcs by. A
+pass is placed on its track from its first row, so a pass still in progress has
+one. A GPS track is passed about once a day and the tracks of the other
+constellations every several days. The engine keeps the list in `paths.json`.
+
+A track counts as active while one of its arcs is in the fit and the arc's
+newest row is under ten minutes old. The engine learns
 nothing about which tracks to trust: a track is inside the limits or it is not,
 and an arc is used or set aside for one of the reasons in step 3.
 
-The viewer colours each band of a satellite in view by what the engine says of
+The viewer colours each band of a track in view by what the engine says of
 it: green where it feeds the estimate or is inside the limits and will feed once
 its arc is long enough, and red where it is outside the limits.
 

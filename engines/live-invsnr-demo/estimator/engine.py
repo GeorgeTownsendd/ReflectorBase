@@ -2,7 +2,8 @@
 
 The engine reads its station's SNR rows from standard input, as ReflectorBase
 feeds them.  At each publish it takes the rows of the last few hours that lie
-inside the station's elevation and azimuth limits, fits one reflector height
+inside the station's elevation and azimuth limits, cuts them into arcs with
+gnssrefl's ``extract_arcs``, fits one reflector height
 curve to them with ``inverse``, and publishes the curve's value at that instant
 (the nowcast) and its value one lag earlier (the lagged estimate).  It keeps
 nothing between publishes but those rows.  The limits come from the station's
@@ -29,16 +30,16 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import inverse  # noqa: E402
-from gnssrefl.gnss_frequencies import get_wavelength  # noqa: E402
+from gnssrefl.extract_arcs import GAP_TIME_LIMIT as ARC_GAP_SEC  # noqa: E402
+from tracks import Tracks  # noqa: E402
 from reflectorbase.runs import atomic_write_json, read_checkpoint  # noqa: E402
 from reflectorbase.snr_columns import SNR_SIGNAL_COLUMNS, snr_column_to_frequency  # noqa: E402
 from reflectorbase.timebase import utc_midnight  # noqa: E402
 
 NAME = 'live-invsnr-demo'
 VERSION = '0.2.0'
-CONSTELLATIONS = {0: 'G', 1: 'R', 2: 'E', 3: 'C'}
 #: An arc with no row for this long has ended and is written to the arc stream.
-ARC_CLOSED_SEC = inverse.ARC_GAP_SEC
+ARC_CLOSED_SEC = float(ARC_GAP_SEC)
 #: A track counts as feeding the estimate while its newest row is this recent.
 ACTIVE_SEC = 600.0
 
@@ -171,18 +172,18 @@ class Run:
         self.cpu_started = time.process_time()
         self.first_day: date | None = None
         self.last_day: date | None = None
-        self.tracks: dict[int, dict] = {}
+        self.tracks = Tracks()
         try:
-            listed = json.loads((self.path / 'paths.json').read_text())['paths']
-            self.tracks = {int(one['path_id']): one for one in listed}
+            self.tracks = Tracks(json.loads((self.path / 'paths.json').read_text())['paths'])
         except (OSError, ValueError, KeyError, TypeError):
             pass
         self.cursor = float('-inf')
-        self.arcs_written: set[tuple[int, int, int]] = set()
+        #: The end of the newest arc written for each satellite and signal.
+        self.arcs_written: dict[tuple[int, int], float] = {}
         try:
             state = read_checkpoint(self.path / 'checkpoint.json.gz')
             self.cursor = float(state['cursor']['event_time_ns']) / 1e9
-            self.arcs_written = {tuple(one) for one in state.get('arcs_written', ())}
+            self.arcs_written = {(int(sat), int(freq)): float(end) for sat, freq, end in state.get('arcs_written', ())}
             previous = json.loads((self.path / 'run_metadata.json').read_text())
             self.first_day = date(previous['start_day'][0], 1, 1) + timedelta(days=previous['start_day'][1] - 1)
         except (OSError, ValueError, KeyError, TypeError):
@@ -215,15 +216,18 @@ class Run:
     def checkpoint(self, when: float, daily: date | None = None) -> None:
         self.cursor = when
         state = {'cursor': {'event_time_ns': int(round(when * 1e9))}, 'engine': NAME,
-                 'arcs_written': sorted(self.arcs_written)}
+                 'arcs_written': sorted([*key, end] for key, end in self.arcs_written.items())}
         atomic_write_json(self.path / 'checkpoint.json.gz', state)
         if daily is not None:
             atomic_write_json(self.path / 'checkpoints' / f'{daily.year}_{daily.timetuple().tm_yday:03d}.json.gz', state)
 
     def write_tracks(self) -> None:
-        atomic_write_json(self.path / 'paths.json', {
-            'station': self.settings.station,
-            'paths': [self.tracks[key] for key in sorted(self.tracks)]})
+        """Write the track list if it has changed."""
+        if self.tracks.changed:
+            atomic_write_json(self.path / 'paths.json', {
+                'station': self.settings.station,
+                'paths': [self.tracks.listed[key] for key in sorted(self.tracks.listed)]})
+            self.tracks.changed = False
 
     def close(self) -> None:
         for out in self.streams.values():
@@ -251,9 +255,13 @@ class Demo:
         covered = 0.0 if not len(table) else when - float(table[0, 0])
         fit = None
         reason = 'collecting SNR'
+        arcs = inverse.split_arcs(table, settings.min_elevation_deg, settings.max_elevation_deg)
+        # an arc cut short by the start of the window does not begin where its track does
+        whole_after = max(when - settings.window_sec, self.rows.first) + ARC_GAP_SEC
+        for arc in arcs:
+            arc.track = self.run.tracks.find(arc.satellite, arc.rising, arc.start_azimuth,
+                                             add=float(arc.time[0]) > whole_after)
         if covered >= settings.min_window_sec and when - float(table[-1, 0]) < 3 * settings.output_interval_sec:
-            arcs = inverse.split_arcs(table[:, 0], table[:, 1], table[:, 2], table[:, 3], table[:, 5:],
-                                      self._frequency, get_wavelength)
             fit = inverse.fit_window(arcs, when - settings.window_sec, when,
                                      knot_spacing=settings.knot_spacing_sec,
                                      min_height=settings.min_height_m, max_height=settings.max_height_m,
@@ -264,14 +272,15 @@ class Demo:
             self._write_arcs(arcs, when)
         elif covered >= settings.min_window_sec:
             reason = 'no recent SNR'
-        eligible = self._eligible(table, when)
+        eligible = self._eligible(table, arcs, when)
+        self.run.write_tracks()
         if fit is None:
             self.run.record('tide_estimates', 'tide_estimate_unavailable', when, {
                 'reason': reason, 'eligible_track_signals': eligible})
         else:
             used = fit.used
-            active = sorted({(arc.satellite, arc.frequency) for arc in used
-                             if when - float(arc.time[-1]) < ACTIVE_SEC})
+            active = sorted({(arc.track, arc.frequency) for arc in used
+                             if arc.track is not None and when - float(arc.time[-1]) < ACTIVE_SEC})
             height = float(fit.height(when))
             behind = when - settings.lag_sec
             self.run.record('tide_estimates', 'tide_estimate', when, {
@@ -281,8 +290,8 @@ class Demo:
                 'converged': fit.converged, 'iterations': fit.iterations,
                 'residual_rms': fit.residual_rms,
                 'arc_count': len(fit.arcs), 'used_arc_count': len(used),
-                'path_count': len({arc.satellite for arc in used}),
-                'track_signal_count': len({(arc.satellite, arc.frequency) for arc in used}),
+                'path_count': len({arc.track for arc in used}),
+                'track_signal_count': len({(arc.track, arc.frequency) for arc in used}),
                 'nowcast_path_count': len({one[0] for one in active}),
                 'nowcast_track_signal_count': len(active),
                 'nowcast_track_signals': [list(one) for one in active],
@@ -291,55 +300,51 @@ class Demo:
         self.publishes += 1
         self.run.checkpoint(when)
 
-    def _eligible(self, table: np.ndarray, when: float) -> list[list[int]]:
-        """The (satellite, frequency) pairs inside the station's limits now, which feed once their arc is long enough."""
+    def _eligible(self, table: np.ndarray, arcs: list, when: float) -> list[list[int]]:
+        """The (track, frequency) pairs inside the station's limits now, which feed once their arc is long enough."""
         recent = table[table[:, 0] > when - ACTIVE_SEC]
+        underway = {arc.satellite: arc.track for arc in arcs if when - float(arc.time[-1]) < ACTIVE_SEC}
         found = set()
         for satellite in np.unique(recent[:, 1]).astype(int):
             rows = recent[recent[:, 1] == satellite]
+            track = underway.get(satellite)
+            if track is None:
+                # a pass too short to be an arc yet: it began where its direction or its rows last broke
+                rising = rows[-1, 4] > 0
+                breaks = np.flatnonzero((np.diff(rows[:, 0]) > ARC_GAP_SEC)
+                                        | ((rows[1:, 4] > 0) != rising))
+                first = rows[breaks[-1] + 1 if len(breaks) else 0]
+                track = self.run.tracks.find(int(satellite), bool(rising), float(first[3]),
+                                             add=first[0] > self.rows.first + ARC_GAP_SEC)
+            if track is None:
+                continue
             for column in range(len(SNR_SIGNAL_COLUMNS)):
                 frequency = self._frequency(column, int(satellite))
                 if frequency is not None and (rows[:, 5 + column] > 0).any():
-                    found.add((int(satellite), int(frequency)))
-        if self._list_tracks({one[0]: float(np.median(recent[recent[:, 1] == one[0], 3])) for one in found}):
-            self.run.write_tracks()
+                    found.add((track, int(frequency)))
         return [list(one) for one in sorted(found)]
 
-    def _list_tracks(self, azimuths: dict[int, float]) -> bool:
-        """Add each satellite not yet in the track list; True if any was added."""
-        added = False
-        for satellite, azimuth in azimuths.items():
-            if satellite not in self.run.tracks:
-                self.run.tracks[satellite] = {
-                    'path_id': satellite, 'satellite': satellite,
-                    'constellation': CONSTELLATIONS.get(satellite // 100, '?'),
-                    'mean_azimuth_deg': azimuth, 'status': 'in limits', 'active': True,
-                    'arc_count': 0}
-                added = True
-        return added
-
     def _write_arcs(self, arcs: list, when: float) -> None:
-        """Write each arc once, when it has ended, and keep the list of tracks it belongs to."""
-        changed = False
-        for arc in arcs:
-            changed = self._list_tracks({arc.satellite: arc.azimuth}) or changed
+        """Write each arc once, when it has ended."""
+        for arc in sorted(arcs, key=lambda one: one.time[-1]):
             last = float(arc.time[-1])
-            key = (arc.satellite, arc.frequency, int(last))
-            if when - last < ARC_CLOSED_SEC or key in self.run.arcs_written:
+            key = (arc.satellite, arc.frequency)
+            # a later pass can move an ended arc's last row, so an arc is new only if it ends after the last written
+            if arc.track is None or when - last < ARC_CLOSED_SEC \
+                    or last <= self.run.arcs_written.get(key, float('-inf')) + ARC_CLOSED_SEC:
                 continue
-            self.run.arcs_written.add(key)
+            self.run.arcs_written[key] = last
             self.run.record('arc_estimates', 'arc_estimate', last, {
-                'path_id': arc.satellite, 'satellite': arc.satellite, 'frequency': arc.frequency,
+                'path_id': arc.track, 'satellite': arc.satellite, 'frequency': arc.frequency,
                 'median_observation_time_ns': int(arc.mid_time * 1e9),
                 'reflector_height_m': arc.height, 'peak_to_noise': arc.peak_to_noise,
                 'amplitude': arc.amplitude, 'sample_count': len(arc.time),
                 'elevation_span_deg': arc.elevation_span, 'azimuth_deg': arc.azimuth,
                 'accepted': bool(arc.used), 'reason': arc.reason or 'not fitted'})
-            self.run.tracks[arc.satellite]['arc_count'] += 1
-        horizon = when - 2 * self.settings.window_sec
-        self.run.arcs_written = {one for one in self.run.arcs_written if one[2] > horizon}
-        if changed:
-            self.run.write_tracks()
+            track = self.run.tracks.listed[arc.track]
+            track['arc_count'] += 1
+            track['mean_azimuth_deg'] = arc.azimuth
+            self.run.tracks.changed = True
 
     def advance(self, start: float, stop: float) -> float:
         """Publish at every output instant after ``start`` up to ``stop``; return the last."""
@@ -359,7 +364,7 @@ class Demo:
             'year': day.year, 'day_of_year': day.timetuple().tm_yday,
             'processed_epochs': self.rows.rows_read - self.day_rows,
             'cpu_sec': time.process_time() - self.run.cpu_started,
-            'track_signals': len(self.run.tracks),
+            'track_signals': len(self.run.tracks.listed),
             'live': {'rows_read': self.rows.rows_read,
                      'rows_decimated': self.rows.rows_read - self.rows.rows_kept,
                      'decimate_sec': self.settings.decimate_sec}})

@@ -147,7 +147,7 @@ The engine's tracks, rewritten whole when it changes. Without it the viewer
 cannot name a track's satellite.
 
 ```json
-{"station": "spby", "paths": [{"path_id": 212, "satellite": 212, "constellation": "E", "mean_azimuth_deg": 60.7}]}
+{"station": "spby", "paths": [{"path_id": 41, "satellite": 212, "constellation": "E", "direction": "rising", "mean_azimuth_deg": 60.7}]}
 ```
 
 ### status.jsonl (optional)

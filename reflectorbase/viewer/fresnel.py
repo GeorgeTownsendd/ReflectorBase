@@ -341,6 +341,9 @@ def panel(
             out['counts']['undrawn'] += 1
 
     on_path = {known['satellite']: path_id for path_id, known in sorted(catalog['paths'].items())}
+    # a satellite with a path for each direction is shown on the one it is travelling
+    heading = {(known['satellite'], known['direction'] == 'rising'): path_id
+               for path_id, known in sorted(catalog['paths'].items()) if known.get('direction')}
     for satellite, seen in sorted(satellites.items()):
         if satellite in drawn_satellites or epoch is None \
                 or epoch - seen['t'] > ELEVATION_STALE_SEC:
@@ -353,7 +356,7 @@ def panel(
         hover_zone = _visible_zone(satellite, frequencies, seen, height_m, where, now)
         out['visible'].append({
             'satellite': satellite,
-            'path_id': on_path.get(satellite),
+            'path_id': heading.get((satellite, seen.get('rising')), on_path.get(satellite)),
             'constellation': _constellation(satellite),
             'elevation_deg': _round(seen['elevation_deg']),
             'azimuth_deg': _round(seen['azimuth_deg']),

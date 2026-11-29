@@ -24,22 +24,24 @@ gnssrefl: https://github.com/kristinemlarson/gnssrefl
 
 from __future__ import annotations
 
+import contextlib
+import io
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 
 import numpy as np
+from gnssrefl.extract_arcs import extract_arcs
 from scipy.interpolate import BSpline
 from scipy.optimize import least_squares
 
-#: A satellite's rows this far apart in time belong to different arcs.
-ARC_GAP_SEC = 300.0
-MIN_ARC_POINTS = 20
 MIN_ARC_SPAN_DEG = 6.0
-DETREND_DEGREE = 3
 HEIGHT_STEP_M = 0.01
 #: An arc whose periodogram peak is under this many times its mean is not used.
 MIN_PEAK_TO_NOISE = 3.0
 #: An arc height further than this from the curve through the others is not used.
 MIN_OUTLIER_M = 0.25
+#: The fit stops after this many evaluations of the misfit if it has not settled.
+MAX_EVALUATIONS = 200
 
 
 @dataclass
@@ -54,6 +56,10 @@ class Arc:
     wavenumber: float
     azimuth: float
     elevation_span: float
+    rising: bool = True
+    #: The azimuth of the arc's first row, which places it on a track.
+    start_azimuth: float = float('nan')
+    track: int | None = None
     height: float = float('nan')
     peak_to_noise: float = 0.0
     amplitude: float = 0.0
@@ -87,40 +93,30 @@ class Fit:
         return [arc for arc in self.arcs if arc.used]
 
 
-def split_arcs(time, satellite, elevation, azimuth, snr, frequency_of, wavelength_of):
-    """Cut rows into arcs: one satellite, one signal, one rising or setting pass.
+def split_arcs(table: np.ndarray, min_elevation: float, max_elevation: float) -> list[Arc]:
+    """Cut stream rows into arcs with gnssrefl's ``extract_arcs``: one satellite on one signal, rising or setting.
 
-    ``snr`` is rows by signal columns in dB-Hz with zero where a signal is absent.
-    ``frequency_of(column, satellite)`` names the signal in a column, or None.
+    ``table`` holds time, satellite, elevation, azimuth, elevation rate and the
+    signal columns, as the stream gives them.
     """
+    if not len(table):
+        return []
+    base = np.floor(table[0, 0] / 86400.0) * 86400.0
+    day = datetime.fromtimestamp(base, timezone.utc)
+    rows = np.column_stack([table[:, 1:4], table[:, 0] - base, table[:, 4:]])
+    with contextlib.redirect_stdout(io.StringIO()):
+        found = extract_arcs(rows, e1=min_elevation, e2=max_elevation, filter_to_day=False,
+                             year=day.year, doy=day.timetuple().tm_yday)
     arcs = []
-    for sat in np.unique(satellite):
-        rows = np.flatnonzero(satellite == sat)
-        rows = rows[np.argsort(time[rows], kind='stable')]
-        if len(rows) < MIN_ARC_POINTS:
+    for meta, data in found:
+        span = meta['ele_end'] - meta['ele_start']
+        scale = float(np.std(data['snr']))
+        if span < MIN_ARC_SPAN_DEG or not np.isfinite(scale) or scale == 0.0:
             continue
-        rising = np.diff(elevation[rows]) > 0
-        cut = (np.diff(time[rows]) > ARC_GAP_SEC) | np.r_[False, rising[1:] != rising[:-1]]
-        for piece in np.split(rows, np.flatnonzero(cut) + 1):
-            for column in range(snr.shape[1]):
-                frequency = frequency_of(column, int(sat))
-                if frequency is None:
-                    continue
-                keep = piece[snr[piece, column] > 0]
-                if len(keep) < MIN_ARC_POINTS:
-                    continue
-                span = float(np.ptp(elevation[keep]))
-                if span < MIN_ARC_SPAN_DEG:
-                    continue
-                sin_e = np.sin(np.radians(elevation[keep]))
-                volts = 10.0 ** (snr[keep, column] / 20.0)
-                detrended = volts - np.polyval(np.polyfit(sin_e, volts, DETREND_DEGREE), sin_e)
-                scale = float(np.std(detrended))
-                if not np.isfinite(scale) or scale == 0.0:
-                    continue
-                arcs.append(Arc(int(sat), int(frequency), time[keep].astype(float), sin_e,
-                                detrended / scale, 4.0 * np.pi / wavelength_of(frequency, int(sat)),
-                                float(np.median(azimuth[keep])), span, amplitude=scale))
+        arcs.append(Arc(int(meta['sat']), int(meta['freq']), np.round(base + data['seconds'], 3),
+                        np.sin(np.radians(data['ele'])), data['snr'] / scale, 2.0 * np.pi / meta['cf'],
+                        meta['az_avg'], span, rising=meta['arc_type'] == 'rising',
+                        start_azimuth=float(data['azi'][0]), amplitude=scale))
     return arcs
 
 
@@ -220,7 +216,7 @@ def fit_window(arcs: list[Arc], start: float, stop: float, *, knot_spacing: floa
                              np.where(cc >= ss, 0.0, ys / np.maximum(ss, 1e-300)))
         return snr - along_cos[owner] * cos - along_sin[owner] * sin
 
-    solved = least_squares(residuals, first, loss='soft_l1', f_scale=1.0, max_nfev=40,
+    solved = least_squares(residuals, first, loss='soft_l1', f_scale=1.0, max_nfev=MAX_EVALUATIONS,
                            bounds=(min_height, max_height))
     for arc in good:
         arc.used, arc.reason = True, 'used'
