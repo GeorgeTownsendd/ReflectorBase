@@ -11,7 +11,7 @@ It is built on [gnssrefl](https://github.com/kristinemlarson/gnssrefl).
 
 ## Documentation
 
-See [`docs/`](docs/index.md): the architecture, usage, and what an engine is.
+See <https://reflectorbase.readthedocs.io>: the architecture, usage, and what an engine is.
 
 ## Licence
 
