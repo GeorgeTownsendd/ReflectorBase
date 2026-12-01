@@ -43,9 +43,12 @@ cloned straight in:
 
     git clone <the engine's repository> engines/<name>
 
-The estimator runs in ReflectorBase's own Python environment, so install
-whatever the engine needs into it, as the engine's own instructions say. Then
-choose the engine as below.
+The engine is not installed with pip. ReflectorBase runs it in its own Python
+environment with the engine's `estimator/` folder first on `PYTHONPATH`, so a
+package there, such as `estimator/<name>/`, imports as it is and `run` can name
+it with `-m`. Only a library the engine needs that ReflectorBase does not
+already have is installed into that environment. Then choose the engine as
+below.
 
 ## Choosing the engine
 

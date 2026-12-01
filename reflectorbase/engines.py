@@ -31,6 +31,12 @@ class Engine:
         return [one.replace('{python}', sys.executable).replace('{engine}', str(self.folder))
                 for one in self.run]
 
+    def environment(self, base: dict[str, str]) -> dict[str, str]:
+        """``base`` with the engine's ``estimator/`` folder first on ``PYTHONPATH``, so its packages import
+        without being installed."""
+        paths = [str(self.folder / 'estimator'), *filter(None, [base.get('PYTHONPATH')])]
+        return {**base, 'PYTHONPATH': os.pathsep.join(paths)}
+
     def station_of(self, words: list[str]) -> str | None:
         """The station a process's command line is running this engine on, or None if it is not this engine's."""
         marker = self.run_command()[1:]

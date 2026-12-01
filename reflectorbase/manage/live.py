@@ -529,7 +529,8 @@ class Session:
         self.started_utc = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
         self.cancelled = threading.Event()
         self.lock = threading.Lock()
-        self.engine = Child('engine', self._engine_command(), environment(self.refl_code),
+        self.engine = Child('engine', self._engine_command(),
+                            engines.current().environment(environment(self.refl_code)),
                             log=self.run_dir / 'engine.log', fed=True)
 
     # -- the command -------------------------------------------------------

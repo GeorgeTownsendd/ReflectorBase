@@ -89,7 +89,8 @@ class Processing:
             self.state = 'running'
         try:
             process = subprocess.Popen(
-                self.command(), env=live.environment(self.refl_code), stdin=subprocess.PIPE,
+                self.command(), env=engines.current().environment(live.environment(self.refl_code)),
+                stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
         except OSError as error:
             return self._settle('failed', f'{type(error).__name__}: {error}')
