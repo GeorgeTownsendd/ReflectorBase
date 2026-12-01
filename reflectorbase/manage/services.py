@@ -13,6 +13,7 @@ from typing import Any
 from .. import engines
 from ..viewer import evidence, rundir
 from . import download, gauges, live
+from .stations import MAX_RESOLVABLE_RH_M
 
 
 class LiveService:
@@ -296,6 +297,10 @@ class LiveService:
             if station.get('lat') is None or station.get('lon') is None:
                 raise
             live.write_station_config(self.refl_code, code, station['lat'], station['lon'])
+        if station.get('lat') is not None and station.get('lon') is not None \
+                and not any(one.is_file() for one in live.invsnr_config_places(self.refl_code, code)):
+            live.write_invsnr_config(self.refl_code, code, station['lat'], station['lon'],
+                                     MAX_RESOLVABLE_RH_M)
 
     def _newest_archive_day(self) -> date:
         """The latest day whose archive file a bootstrap can expect to find."""

@@ -12,13 +12,13 @@ That branch is upstream gnssrefl plus:
   2. invsnr looking for its input file where invsnr_input writes it;
   3. invsnr_input accepting an azimuth range that runs through north.
 
-When all three are in a gnssrefl release:
+ReflectorBase needs only the first; it writes the invsnr input file itself.
+
+When stream2snr is in a gnssrefl release:
   - replace the pin in pyproject.toml with that gnssrefl release;
   - remove the sentence below about installing gnssrefl from a branch;
   - link the stream2snr page of gnssrefl's own documentation where this page
     mentions the streams file;
-  - in docs/engines/live-invsnr-demo.md, drop the caveat that a released
-    gnssrefl may refuse an azimuth range through north;
   - ReflectorBase can then be published on PyPI, which does not accept a
     dependency on a git branch.
 -->
@@ -58,10 +58,9 @@ SNR files, orbits and station files under `data/refl_code/` (gnssrefl's
 
 ## Starting a station
 
-Every station on the map is ready to be streamed. You have to do two things
-before one will start, and nothing else.
-
-**1. Give ReflectorBase your caster login. Once, for all stations.**
+Every station on the map is ready to be streamed. You have to do one thing
+before one will start: give ReflectorBase your caster login, once for all
+stations.
 
 The stations stream from Geoscience Australia's NTRIP caster, which needs a free
 account. Put the login in gnssrefl's `stream2snr` streams file, which you create at
@@ -77,21 +76,15 @@ account. Put the login in gnssrefl's `stream2snr` streams file, which you create
 
 Keep the file readable only by you (`chmod 600`).
 
-**2. Give the station its `invsnr` input file. Once for each station.**
-
-The `live-invsnr-demo` engine needs to know which azimuths look over water. Make
-the file with gnssrefl, giving the station's position and limits, with
-`REFL_CODE` pointing at the working folder's `data/refl_code`:
-
-    export REFL_CODE=~/reflectorbase/data/refl_code
-    invsnr_input spby -lat -42.546 -lon 147.931 -height 1.06 \
-        -h1 1 -h2 8 -e1 5 -e2 25 -azim1 0 -azim2 80
-
-[live-invsnr-demo](engines/live-invsnr-demo.md#the-invsnr-input-file) explains
-each limit and how to choose them.
-
 **Then start it.** Open the live page, choose the station and press
-*start streaming*. If either of the two things is missing, the page says which.
+*start streaming*. If the login is missing, the page says so.
+
+The first time a station starts, ReflectorBase writes its gnssrefl station files
+under `data/refl_code/input/<station>/`. The `live-invsnr-demo` engine reads the
+`invsnr` input file among them, which uses every azimuth at first. At most sites
+some directions look over land, so edit its `azilims` to the azimuths that look
+over water; [live-invsnr-demo](engines/live-invsnr-demo.md#the-invsnr-input-file)
+explains each setting.
 
 ## Stations
 

@@ -47,18 +47,15 @@ again, which is its nine-hour window and a day of history to draw.
 ## The invsnr input file
 
 The engine takes its settings from the station's gnssrefl `invsnr` input file,
-the JSON that `invsnr_input` writes, and will not start a station that has none.
-It adds no format of its own, so the file that configures gnssrefl's `invsnr`
-for a station configures this engine too.
+the JSON that `invsnr_input` writes. It adds no format of its own, so the file
+that configures gnssrefl's `invsnr` for a station configures this engine too.
 
-Make it with gnssrefl:
-
-    invsnr_input spby -lat -42.546 -lon 147.931 -height 1.06 \
-        -h1 1 -h2 8 -e1 5 -e2 25 -azim1 0 -azim2 80
-
-`invsnr_input` writes `$REFL_CODE/input/<station>/inv/<station>.inv.json`. The
-engine looks there first, then in the two places `invsnr` itself looks:
-`$REFL_CODE/input/<station>/<station>.inv.json` and
+ReflectorBase writes the file the first time a station starts, at
+`$REFL_CODE/input/<station>/inv/<station>.inv.json`, with every azimuth,
+reflector heights from 1 m to the 10.1 m a 30 s series can resolve, and
+gnssrefl's other defaults. It never overwrites it, so edit it by hand to suit
+the station. The engine looks there first, then in the two places `invsnr`
+itself looks: `$REFL_CODE/input/<station>/<station>.inv.json` and
 `$REFL_CODE/input/<station>.inv.json`.
 
 The engine reads these keys and ignores the rest:
@@ -73,14 +70,12 @@ The engine reads these keys and ignores the rest:
 
 The azimuth limits matter most. An antenna on a pier or a shore sees land in
 some directions, and arcs that reflect off land give heights metres away from
-the water. With the default of 0 to 360 the result is not usable at most sites.
+the water. With the default of 0 to 360 the result is not usable at most sites,
+so set `azilims` to the azimuths that look over water.
 
 A range that runs through north, such as 240 up to 360 and on to 80, is given
-with the larger azimuth first: `-azim1 240 -azim2 80`, which writes
-`"azilims": [240, 80]`. gnssrefl's `invsnr` reads it the same way. The gnssrefl
-that ReflectorBase installs accepts this; a released gnssrefl may still refuse
-a first azimuth larger than the second, in which case edit `azilims` in the file
-by hand.
+with the larger azimuth first: `"azilims": [240, 80]`. gnssrefl's `invsnr` reads
+it the same way.
 
 ## What it publishes
 

@@ -100,6 +100,28 @@ def write_station_config(refl_code: Path, station: str,
     return station_config(refl_code, station)
 
 
+def invsnr_config_places(refl_code: Path, station: str) -> list[Path]:
+    """Where ``invsnr_input`` writes a station's invsnr input file, then the two places ``invsnr`` reads it from."""
+    folder, station = Path(refl_code) / 'input', station.lower()
+    return [folder / station / 'inv' / f'{station}.inv.json',
+            folder / station / f'{station}.inv.json', folder / f'{station}.inv.json']
+
+
+def write_invsnr_config(refl_code: Path, station: str, latitude: float, longitude: float,
+                        max_height_m: float) -> None:
+    """Write the station's invsnr input file with ``invsnr_input``: every azimuth, gnssrefl's other
+    defaults, and reflector heights up to ``max_height_m``. The user narrows the azimuths by editing it."""
+    subprocess.run(
+        [sys.executable, '-m', 'gnssrefl.invsnr_input', str(station).lower(),
+         '-lat', repr(float(latitude)), '-lon', repr(float(longitude)), '-height', '0',
+         '-azim1', '0', '-azim2', '360', '-h2', repr(float(max_height_m))],
+        env={**os.environ, 'REFL_CODE': str(refl_code),
+             'EXE': str(Path(refl_code) / 'exe'),
+             'ORBITS': str(Path(refl_code) / 'orbits')},
+        check=True, capture_output=True, text=True,
+    )
+
+
 def station_config(refl_code: Path, station: str) -> Path:
     """The station JSON, or a refusal naming what is missing."""
     path = Path(refl_code) / 'input' / station.lower() / f'{station.lower()}.json'

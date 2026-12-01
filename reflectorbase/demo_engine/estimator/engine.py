@@ -73,8 +73,7 @@ class Settings:
         path = next((one for one in places if one.is_file()), None)
         if path is None:
             raise SystemExit(f'{NAME} needs the invsnr input file of {station} and found none at {places[0]}: '
-                             'make it with gnssrefl invsnr_input giving the azimuths that look over water '
-                             '(see docs/engines/live-invsnr-demo.md)')
+                             'ReflectorBase writes it when the station is started')
         document = json.loads(path.read_text())
         settings.source = str(path)
         for key, low, high in (('rhlims', 'min_height_m', 'max_height_m'),
