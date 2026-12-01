@@ -51,12 +51,12 @@ the JSON that `invsnr_input` writes. It adds no format of its own, so the file
 that configures gnssrefl's `invsnr` for a station configures this engine too.
 
 ReflectorBase writes the file the first time a station starts, at
-`$REFL_CODE/input/<station>/inv/<station>.inv.json`, with every azimuth,
-reflector heights from 1 m to the 10.1 m a 30 s series can resolve, and
-gnssrefl's other defaults. It never overwrites it, so edit it by hand to suit
-the station. The engine looks there first, then in the two places `invsnr`
-itself looks: `$REFL_CODE/input/<station>/<station>.inv.json` and
-`$REFL_CODE/input/<station>.inv.json`.
+`data/refl_code/input/<station>/inv/<station>.inv.json` in the working folder,
+with every azimuth, reflector heights from 1 m to the 10.1 m a 30 s series can
+resolve, and gnssrefl's other defaults. It never overwrites it, so edit it by
+hand to suit the station. The engine also reads the file from the two places
+gnssrefl's `invsnr` looks: `data/refl_code/input/<station>/<station>.inv.json`
+and `data/refl_code/input/<station>.inv.json`.
 
 The engine reads these keys and ignores the rest:
 

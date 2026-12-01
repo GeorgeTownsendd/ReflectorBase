@@ -46,9 +46,8 @@ listens.
 ## The working folder
 
 ReflectorBase keeps everything it downloads and writes in one working folder:
-SNR files, orbits and station files under `data/refl_code/` (gnssrefl's
-`REFL_CODE`), engine output under `data/runs/`, and any engines you add under
-`engines/`. It is
+SNR files, orbits and station files under `data/refl_code/`, engine output
+under `data/runs/`, and any engines you add under `engines/`. It is
 
 - the folder named by `REFLECTORBASE_HOME`, if that is set;
 - otherwise the checkout, when ReflectorBase runs from a git clone;

@@ -1,8 +1,8 @@
 # ReflectorBase
 
-ReflectorBase manages NTRIP streams and engines for GNSS interferometric
+ReflectorBase manages NTRIP streams for GNSS interferometric
 reflectometry, behind a web viewer. It streams a station's SNR data from an
-NTRIP caster, hands it to an engine that turns it into a water level, and draws
+NTRIP caster, hands it to an estimator that turns it into a water level, and draws
 the result beside the nearest tide gauge.
 
 It is built on [gnssrefl](https://github.com/kristinemlarson/gnssrefl).
