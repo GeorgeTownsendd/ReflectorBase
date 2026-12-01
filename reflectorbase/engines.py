@@ -1,4 +1,4 @@
-"""The engine this instance runs, as its folder under ``engines/`` describes it."""
+"""The engine this instance runs, as its folder under ``engines/``, or the packaged demo engine, describes it."""
 
 from __future__ import annotations
 
@@ -12,6 +12,8 @@ from pathlib import Path
 from . import workspace
 
 DEFAULT = 'live-invsnr-demo'
+#: The demo engine as it ships inside this package; a folder of the same name under ``engines/`` replaces it.
+DEMO = Path(__file__).resolve().parent / 'demo_engine'
 
 
 @dataclass(frozen=True)
@@ -47,6 +49,8 @@ def current() -> Engine:
     """The engine named by ``REFLECTORBASE_ENGINE``, or the demo engine."""
     name = os.environ.get('REFLECTORBASE_ENGINE') or DEFAULT
     folder = workspace.root() / 'engines' / name
+    if name == DEFAULT and not folder.is_dir():
+        folder = DEMO
     manifest = json.loads((folder / 'engine.json').read_text())
     return Engine(str(manifest['name']), str(manifest.get('title') or manifest['name']),
                   str(manifest.get('version') or ''), int(manifest.get('bootstrap_days') or 0),

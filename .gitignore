@@ -1,8 +1,7 @@
 data/
 
-# Engines cloned in beside the demo engine are their own repositories
-/engines/*
-!/engines/live-invsnr-demo/
+# Engines cloned into a checkout are their own repositories
+/engines/
 __pycache__/
 *.egg-info/
 venv/

@@ -217,7 +217,8 @@ def main(argv: list[str] | None = None) -> int:
     download.use_environment(workspace.root() / 'data' / 'refl_code')
     server = make_server(args.host, args.port)
     engine = engines.current()
-    print(f'ReflectorBase on http://{args.host}:{args.port}/  engine: {engine.title} {engine.version}', flush=True)
+    print(f'ReflectorBase on http://{args.host}:{args.port}/  engine: {engine.title} {engine.version}  '
+          f'working folder: {workspace.root()}', flush=True)
     application = server.RequestHandlerClass.application
     threading.Thread(target=application.live.warm_forever, daemon=True).start()
     # the stations streaming when the server last stopped stream again

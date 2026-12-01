@@ -1,6 +1,7 @@
 # The engine folder
 
-An engine is a folder under `engines/`:
+An engine is a folder under `engines/` in the working folder (see
+[Usage](../usage.md#the-working-folder)):
 
     engines/<name>/
         engine.json     what the engine is and how to run it
@@ -49,4 +50,6 @@ choose the engine as below.
 ## Choosing the engine
 
 An instance runs one engine: the one named by the `REFLECTORBASE_ENGINE`
-environment variable, or `live-invsnr-demo` if it is not set.
+environment variable, or `live-invsnr-demo` if it is not set. The demo engine
+comes inside the ReflectorBase package; a folder named `live-invsnr-demo` under
+`engines/` is used instead when there is one.

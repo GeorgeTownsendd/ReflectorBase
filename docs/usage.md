@@ -43,6 +43,19 @@ With the environment active:
 Then open <http://127.0.0.1:8001/>. `--host` and `--port` change where it
 listens.
 
+## The working folder
+
+ReflectorBase keeps everything it downloads and writes in one working folder:
+SNR files, orbits and station files under `data/refl_code/` (gnssrefl's
+`REFL_CODE`), engine output under `data/runs/`, and any engines you add under
+`engines/`. It is
+
+- the folder named by `REFLECTORBASE_HOME`, if that is set;
+- otherwise the checkout, when ReflectorBase runs from a git clone;
+- otherwise `~/reflectorbase`.
+
+`reflectorbase serve` prints it when it starts. Paths below are inside it.
+
 ## Starting a station
 
 Every station on the map is ready to be streamed. You have to do two things
@@ -67,8 +80,10 @@ Keep the file readable only by you (`chmod 600`).
 **2. Give the station its `invsnr` input file. Once for each station.**
 
 The `live-invsnr-demo` engine needs to know which azimuths look over water. Make
-the file with gnssrefl, giving the station's position and limits:
+the file with gnssrefl, giving the station's position and limits, with
+`REFL_CODE` pointing at the working folder's `data/refl_code`:
 
+    export REFL_CODE=~/reflectorbase/data/refl_code
     invsnr_input spby -lat -42.546 -lon 147.931 -height 1.06 \
         -h1 1 -h2 8 -e1 5 -e2 25 -azim1 0 -azim2 80
 
