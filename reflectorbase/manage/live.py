@@ -27,6 +27,7 @@ from typing import Any, Callable
 from .. import engines, feed
 from ..runs import read_checkpoint
 from ..viewer.evidence import span_text, stream_path, today_utc
+from .stations import MAX_RESOLVABLE_RH_M
 
 #: Geoscience Australia's caster.  A mountpoint is the nine-character IGS name
 #: with a trailing zero.
@@ -120,6 +121,21 @@ def write_invsnr_config(refl_code: Path, station: str, latitude: float, longitud
              'ORBITS': str(Path(refl_code) / 'orbits')},
         check=True, capture_output=True, text=True,
     )
+
+
+def ensure_station_files(refl_code: Path, station: str,
+                         latitude: float | None, longitude: float | None) -> None:
+    """Write the station's standard files where none is present: its station JSON and its invsnr
+    input file. A file already there, such as one the user has edited, is kept."""
+    try:
+        station_config(refl_code, station)
+    except ValueError:
+        if latitude is None or longitude is None:
+            raise
+        write_station_config(refl_code, station, latitude, longitude)
+    if latitude is not None and longitude is not None \
+            and not any(one.is_file() for one in invsnr_config_places(refl_code, station)):
+        write_invsnr_config(refl_code, station, latitude, longitude, MAX_RESOLVABLE_RH_M)
 
 
 def station_config(refl_code: Path, station: str) -> Path:
