@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import workspace
 
-DEFAULT = 'live-invsnr-demo'
+DEFAULT = 'waterlevel-demo'
 #: The product an engine estimates when its ``engine.json`` names none, and the one the default viewer presents.
 WATER_LEVEL = 'water_level'
 #: The demo engines as they ship inside this package, each in a folder of its name under ``demo_engines/``; a

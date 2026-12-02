@@ -3,7 +3,7 @@
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'reflectorbase' / 'demo_engines' / 'live-invsnr-demo' / 'estimator'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'reflectorbase' / 'demo_engines' / 'waterlevel-demo' / 'estimator'))
 
 from tracks import Tracks  # noqa: E402
 

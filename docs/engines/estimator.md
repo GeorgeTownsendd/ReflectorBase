@@ -7,7 +7,7 @@ This page describes only the outside of the box: what ReflectorBase gives an
 estimator, what ReflectorBase reads back whatever the product, and what the
 default viewer reads back from a water level engine. How an estimator works inside
 is documented on its own engine's page, for example
-[live-invsnr-demo](live-invsnr-demo.md).
+[waterlevel-demo](waterlevel-demo.md).
 
 ```{note}
 This is version 3 of the engine contract. Version 2 required every engine to

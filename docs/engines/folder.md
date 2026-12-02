@@ -12,8 +12,8 @@ An engine is a folder under `engines/` in the working folder (see
 
 ```json
 {
-  "name": "live-invsnr-demo",
-  "title": "live-invsnr-demo",
+  "name": "waterlevel-demo",
+  "title": "waterlevel-demo",
   "version": "0.2.0",
   "contract": 3,
   "product": "water_level",
@@ -55,8 +55,8 @@ below.
 ## Choosing the engine
 
 An instance runs one engine: the one named by the `REFLECTORBASE_ENGINE`
-environment variable, or `live-invsnr-demo` if it is not set. The demo engines,
-`live-invsnr-demo` and `soilmoisture-demo`, come inside the ReflectorBase
+environment variable, or `waterlevel-demo` if it is not set. The demo engines,
+`waterlevel-demo` and `soilmoisture-demo`, come inside the ReflectorBase
 package, each in a folder of its name under `reflectorbase/demo_engines/`; a
 folder of the same name under `engines/` is used instead when there is one.
 

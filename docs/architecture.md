@@ -50,7 +50,7 @@ Three engines exist today.
 
 | engine | product | estimator | viewer | where |
 | --- | --- | --- | --- | --- |
-| [live-invsnr-demo](engines/live-invsnr-demo.md) | water level | a small inverse fit of the last few hours of SNR | none, it uses the default viewer | provided as a demo engine |
+| [waterlevel-demo](engines/waterlevel-demo.md) | water level | a small inverse fit of the last few hours of SNR | none, it uses the default viewer | provided as a demo engine |
 | [soilmoisture-demo](engines/soilmoisture-demo.md) | soil moisture | the phase of every GPS L2C arc against a year of its track | its own | provided as a demo engine |
 | ReflectorGraph | water level | a real-time estimator that keeps its own state between publishes | its own panels below the default viewer | in development, not yet public |
 

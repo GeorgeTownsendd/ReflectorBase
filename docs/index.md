@@ -22,6 +22,6 @@ engines/index
 engines/folder
 engines/estimator
 engines/viewer
-engines/live-invsnr-demo
+engines/waterlevel-demo
 engines/soilmoisture-demo
 ```

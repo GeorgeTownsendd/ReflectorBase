@@ -32,7 +32,7 @@ Two small, readable demo engines ship with ReflectorBase:
 
 | Engine | Product | Method | Viewer |
 | --- | --- | --- | --- |
-| `live-invsnr-demo` *(default)* | Water level | Rolling 9-hour inverse SNR spline fit published every 5 minutes (nowcast + 1-hour lagged estimate) | Built-in default viewer: water level beside the nearest IOC tide gauge, arcs, satellite tracks, and first Fresnel zones |
+| `waterlevel-demo` *(default)* | Water level | Rolling 9-hour inverse SNR spline fit published every 5 minutes (nowcast + 1-hour lagged estimate) | Built-in default viewer: water level beside the nearest IOC tide gauge, arcs, satellite tracks, and first Fresnel zones |
 | `soilmoisture-demo` | Soil moisture | GPS L2C phase shifts over a 1-year archive bootstrap | Custom viewer bundled with the engine |
 
 Both demos are reference implementations for the engine contract rather than production analysis tools; for offline scientific analysis, use [gnssrefl](https://github.com/kristinemlarson/gnssrefl) directly.
@@ -96,7 +96,7 @@ Full documentation is hosted at <https://reflectorbase.readthedocs.io>:
 - [Architecture](https://reflectorbase.readthedocs.io/en/latest/architecture.html) — the three-layer design and run-directory interface
 - [Usage](https://reflectorbase.readthedocs.io/en/latest/usage.html) — working folders, station lists, and configuration
 - [Engines](https://reflectorbase.readthedocs.io/en/latest/engines/index.html) — engine folder layout, estimator contract, and custom viewers
-- Demo walkthroughs for [live-invsnr-demo](https://reflectorbase.readthedocs.io/en/latest/engines/live-invsnr-demo.html) and [soilmoisture-demo](https://reflectorbase.readthedocs.io/en/latest/engines/soilmoisture-demo.html)
+- Demo walkthroughs for [waterlevel-demo](https://reflectorbase.readthedocs.io/en/latest/engines/waterlevel-demo.html) and [soilmoisture-demo](https://reflectorbase.readthedocs.io/en/latest/engines/soilmoisture-demo.html)
 
 ## Acknowledgements
 

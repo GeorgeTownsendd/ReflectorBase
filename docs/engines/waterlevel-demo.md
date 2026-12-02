@@ -1,6 +1,6 @@
-# Example engine: live-invsnr-demo
+# Example engine: waterlevel-demo
 
-`live-invsnr-demo` is provided as a demo engine. It turns the last few hours of
+`waterlevel-demo` is provided as a demo engine. It turns the last few hours of
 a station's SNR data into a water level and refits it every five minutes. It is
 a simple example, small enough to read in one sitting, and it is not meant to be
 the most accurate way to do this. More engines are in development, for example

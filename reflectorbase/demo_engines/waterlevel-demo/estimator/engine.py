@@ -1,4 +1,4 @@
-"""live-invsnr-demo: a water level from the last hours of SNR, refitted at every publish.
+"""waterlevel-demo: a water level from the last hours of SNR, refitted at every publish.
 
 The engine reads its station's SNR rows from standard input, as ReflectorBase
 feeds them.  At each publish it takes the rows of the last few hours that lie
@@ -36,7 +36,7 @@ from reflectorbase.runs import atomic_write_json, read_checkpoint  # noqa: E402
 from reflectorbase.snr_columns import SNR_SIGNAL_COLUMNS, snr_column_to_frequency  # noqa: E402
 from reflectorbase.timebase import utc_midnight  # noqa: E402
 
-NAME = 'live-invsnr-demo'
+NAME = 'waterlevel-demo'
 VERSION = '0.2.0'
 #: An arc with no row for this long has ended and is written to the arc stream.
 ARC_CLOSED_SEC = float(ARC_GAP_SEC)
@@ -202,7 +202,7 @@ class Run:
             return None if day is None else [day.year, day.timetuple().tm_yday]
         atomic_write_json(self.path / 'run_metadata.json', {
             'engine': {'name': NAME, 'version': VERSION,
-                       'title': 'live-invsnr-demo'},
+                       'title': 'waterlevel-demo'},
             'station': self.settings.station, 'debug': True,
             'start_day': pair(self.first_day), 'end_day': pair(self.last_day),
             'config': {**asdict(self.settings), 'inverse_min_paths': 3},

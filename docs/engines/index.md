@@ -26,11 +26,11 @@ Three engines exist today.
 
 | engine | product | what it is |
 | --- | --- | --- |
-| [live-invsnr-demo](live-invsnr-demo.md) | water level | provided as a demo engine |
+| [waterlevel-demo](waterlevel-demo.md) | water level | provided as a demo engine |
 | [soilmoisture-demo](soilmoisture-demo.md) | soil moisture | provided as a demo engine |
 | ReflectorGraph | water level | in development, not yet public |
 
-`live-invsnr-demo` refits the last few hours of SNR at every publish and has no
+`waterlevel-demo` refits the last few hours of SNR at every publish and has no
 viewer of its own. `soilmoisture-demo` keeps a year of arcs and brings the
 viewer that draws them. ReflectorGraph keeps its own state between publishes and
 adds panels of its own below the default viewer.
