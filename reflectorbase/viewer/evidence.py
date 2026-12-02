@@ -551,8 +551,11 @@ def _sign(lines: list[str]) -> str | None:
 
 
 def diagnose(stream: dict[str, Any], run: dict[str, Any] | None,
-             session: dict[str, Any]) -> list[dict[str, str]]:
-    """Say what state the stream and the run are in, as notes for the page."""
+             session: dict[str, Any], publishes: bool = True) -> list[dict[str, str]]:
+    """Say what state the stream and the run are in, as notes for the page.
+
+    The run is read as the default viewer's water level files; ``publishes`` is unset for an
+    engine that writes other files, of which only its own viewer can speak."""
     notes: list[dict[str, str]] = []
 
     def say(level: str, text: str) -> None:
@@ -583,6 +586,8 @@ def diagnose(stream: dict[str, Any], run: dict[str, Any] | None,
         if stream['rolled_over']:
             say('warn', "the newest SNR file is yesterday's; the UTC day has rolled over")
 
+    if not publishes:
+        return notes
     if run is None:
         say('warn', 'no run directory for this station yet, so there is nothing to draw')
         return notes
@@ -626,7 +631,8 @@ def last_published(run) -> tuple[float, float] | None:
     return None
 
 
-def health(refl_code: Path, station: str, run, session: dict[str, Any] | None) -> dict[str, Any]:
+def health(refl_code: Path, station: str, run, session: dict[str, Any] | None,
+           water_level: bool = True) -> dict[str, Any]:
     """Everything the live page shows about one station."""
     now = now_utc()
     stream = stream_health(Path(refl_code), station, now)
@@ -647,7 +653,7 @@ def health(refl_code: Path, station: str, run, session: dict[str, Any] | None) -
         'stream': stream,
         'run': described,
         'session': supervised,
-        'notes': diagnose(stream, described, supervised),
+        'notes': diagnose(stream, described, supervised, publishes=water_level),
         'fresnel': fresnel.panel(
             Path(refl_code), station, None if run is None else run.path, records,
             stream['satellites'], now,

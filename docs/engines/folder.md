@@ -6,7 +6,7 @@ An engine is a folder under `engines/` in the working folder (see
     engines/<name>/
         engine.json     what the engine is and how to run it
         estimator/      required: reads SNR rows and writes a run directory
-        viewer/         optional: a default viewer with limited functionality is provided
+        viewer/         the engine's own viewer; required unless the product is water level
 
 ## engine.json
 
@@ -15,7 +15,8 @@ An engine is a folder under `engines/` in the working folder (see
   "name": "live-invsnr-demo",
   "title": "live-invsnr-demo",
   "version": "0.2.0",
-  "contract": 2,
+  "contract": 3,
+  "product": "water_level",
   "bootstrap_days": 0,
   "history_hours": 33,
   "run": ["{python}", "{engine}/estimator/engine.py"]
@@ -27,7 +28,8 @@ An engine is a folder under `engines/` in the working folder (see
 | `name` | the folder's name |
 | `title`, `version` | shown on the live page as `Engine: <title> <version>` |
 | `contract` | the version of this contract the engine follows |
-| `bootstrap_days` | days of archive the engine must be fed before it can follow a station live; 0 if it needs none |
+| `product` | what the engine estimates: `water_level` or `soil_moisture`; `water_level` if it is not given |
+| `bootstrap_days` | days of archive the engine must be fed before it can follow a station live, which the live page offers as the bootstrap length; 0 if it needs none |
 | `history_hours` | hours of rows before its cursor that the engine wants fed again when it starts; 0 if it keeps all the state it needs |
 | `run` | the start of the command that runs the engine on one station |
 
@@ -53,6 +55,20 @@ below.
 ## Choosing the engine
 
 An instance runs one engine: the one named by the `REFLECTORBASE_ENGINE`
-environment variable, or `live-invsnr-demo` if it is not set. The demo engine
-comes inside the ReflectorBase package; a folder named `live-invsnr-demo` under
-`engines/` is used instead when there is one.
+environment variable, or `live-invsnr-demo` if it is not set. The demo engines,
+`live-invsnr-demo` and `soilmoisture-demo`, come inside the ReflectorBase
+package, each in a folder of its name under `reflectorbase/demo_engines/`; a
+folder of the same name under `engines/` is used instead when there is one.
+
+## The product
+
+The engine's `product` decides three things about the instance that runs it:
+
+- the stations on the map, which are those of
+  `reflectorbase/stations/<product>.json`;
+- whether a station is compared with a tide gauge, which only a water level is;
+- whether the engine needs a [viewer](viewer.md) of its own, which every
+  product but water level does.
+
+To show two products at once, run two instances on two ports, each with its own
+engine.

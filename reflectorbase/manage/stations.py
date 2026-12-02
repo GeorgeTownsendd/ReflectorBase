@@ -1,4 +1,4 @@
-"""Build ``stations.json``, the list of stations on the map.
+"""Build ``stations/water_level.json``, the list of stations a water level engine's map shows.
 
 ``reflectorbase stations`` reads the PSMSL GNSS-IR site table at
 https://psmsl.org/data/gnssir/data/sites.json, takes the sites of one PSMSL
@@ -23,7 +23,7 @@ HERE = Path(__file__).resolve().parent
 SITES_URL = 'https://psmsl.org/data/gnssir/data/sites.json'
 CASTER_URL = 'https://ntrip.data.gnss.ga.gov.au/'
 SITE_URL = 'https://psmsl.org/data/gnssir/site.php?id={id}'
-DEFAULT_OUT = HERE.parent / 'stations.json'
+DEFAULT_OUT = HERE.parent / 'stations' / 'water_level.json'
 SCHEMA_VERSION = 5
 COUNTRY = 'AUS'
 

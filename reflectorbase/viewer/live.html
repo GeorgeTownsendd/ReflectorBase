@@ -223,6 +223,13 @@
              color: #fff; background: var(--bad); }
   body.offline #offline { display: block; }
   #bottom[hidden], #charts[hidden], #starting[hidden] { display: none; }
+  /* An engine's own viewer: below the water level panels of a water level engine, and in their place otherwise. */
+  #engine-view { display: block; width: 100%; height: 640px; border: 0; }
+  #engine-view[hidden] { display: none; }
+  body.engine-only #engine-view { height: calc(100vh - 150px); min-height: 480px; }
+  body.engine-only #charts, body.engine-only #bottom, body.engine-only #bandcard,
+  body.engine-only #series-note, body.engine-only #live { display: none; }
+  body.offline #engine-view { opacity: .35; }
 </style>
 
 <header>
@@ -285,6 +292,7 @@
     </section>
   </div>
 </div>
+<iframe id="engine-view" title="the engine's own viewer" hidden></iframe>
 <div id="bandcard" hidden>
   <div id="bchead"></div>
   <canvas id="bandplot"></canvas>
@@ -914,9 +922,10 @@ function paintZone() {
 function showZone(zone) {
   state.zone = zone;
   try { localStorage.setItem(ZONE_KEY, zone); } catch (error) { /* not kept */ }
+  tellEngineView();
   paintZone();
   paintClock();
-  rebuild();
+  if (!state.engineOnly) rebuild();
 }
 
 /** The button reads live while the view follows now and offers the way back while it is held. */
@@ -1043,7 +1052,8 @@ function gaugeCredit(gauge) {
 function renderCredits(payload) {
   $('credits').innerHTML = '<div class="heading">attributions</div><div class="lines">' +
     `<b>GNSS</b><span>${gnssCredit(payload)}</span>` +
-    `<b>Gauge</b><span>${gaugeCredit(payload.gauge)}</span></div>`;
+    (state.engineOnly ? '' : `<b>Gauge</b><span>${gaugeCredit(payload.gauge)}</span>`) +
+    (payload.reference ? `<b>Reference</b><span>${esc(payload.reference)}</span>` : '') + '</div>';
 }
 
 function renderHealth(payload) {
@@ -2021,6 +2031,12 @@ async function tick() {
     state.now = payload.now;
     syncClock(payload.now);
     renderHealth(payload);
+    if (state.engineView) showEngineView();
+    if (state.engineOnly) {
+      // The engine's own viewer draws everything below the header and reads the run directory itself.
+      state.timer = setTimeout(tick, TICK_MS);
+      return;
+    }
     renderFresnel(payload);
     refreshBandCard();
     const name = payload.run ? payload.run.name : null;
@@ -2038,6 +2054,24 @@ async function tick() {
                + 'Nothing below is current. Retrying every few seconds.');
   }
   state.timer = setTimeout(tick, TICK_MS);
+}
+
+// -------------------------------------------------------------------- an engine's own viewer
+
+/** Point the frame at the engine's viewer for the station on screen. */
+function showEngineView() {
+  const frame = $('engine-view');
+  if (frame.dataset.shown !== state.station) {
+    frame.dataset.shown = state.station;
+    frame.src = `/engine/index.html?station=${encodeURIComponent(state.station)}&zone=${state.zone}`;
+  }
+  frame.hidden = false;
+}
+
+/** Tell the engine's viewer the time zone the page now shows. */
+function tellEngineView() {
+  const frame = $('engine-view');
+  if (frame.contentWindow) frame.contentWindow.postMessage({reflectorbase: {zone: state.zone}}, location.origin);
 }
 
 // -------------------------------------------------------------------- boot
@@ -2148,10 +2182,11 @@ async function start() {
   const first = await streaming();
   // A page opened without a station shows the first one streaming.
   const asked = new URLSearchParams(location.search).get('station');
-  state.station = (asked || first[0] || 'flnd').toLowerCase();
+  const fallback = (stations.stations.find((s) => s.code === 'flnd') || stations.stations[0] || {code: ''}).code;
+  state.station = (asked || first[0] || fallback).toLowerCase();
   state.stations = stations.stations;
   const select = $('station');
-  if (!stations.stations.some((s) => s.code === state.station)) state.station = 'flnd';
+  if (!stations.stations.some((s) => s.code === state.station)) state.station = fallback;
   const sorted = stations.stations.slice().sort((a, b) => a.code.localeCompare(b.code));
   const option = (s) => `<option value="${esc(s.code)}">${esc(s.code)} ${esc(s.name)}</option>`;
   let listed = null;
@@ -2184,15 +2219,27 @@ async function start() {
     history.replaceState(null, '', `/live?station=${encodeURIComponent(state.station)}`);
     state.run = null;
     state.series = null;
-    resetFresnel();
-    rebuild();
+    if (!state.engineOnly) { resetFresnel(); rebuild(); }
     tick();
   });
   tick();
 }
-start();
 
-fetch('/api/engine').then(r => r.json()).then(e => {
-  document.getElementById('engine').textContent = 'Engine: ' + e.title + ' ' + e.version;
-}).catch(() => {});
+/** Name the engine, take its bootstrap length as the default, and make room for its viewer if it has one. */
+async function describeEngine() {
+  try {
+    const engine = await getJSON('/api/engine');
+    $('engine').textContent = 'Engine: ' + engine.title + ' ' + engine.version;
+    state.engineView = Boolean(engine.viewer);
+    // Only water level has the default viewer, which an engine's own viewer is then shown below.
+    state.engineOnly = state.engineView && engine.product !== 'water_level';
+    document.body.classList.toggle('engine-only', state.engineOnly);
+    const days = $('bootstrap-days');
+    if (engine.bootstrap_days) {
+      days.value = Math.min(Number(days.max), Math.max(Number(days.min), engine.bootstrap_days));
+      days.dispatchEvent(new Event('input'));
+    }
+  } catch (_) { /* the page still works without the engine's name */ }
+}
+describeEngine().then(start);
 </script>

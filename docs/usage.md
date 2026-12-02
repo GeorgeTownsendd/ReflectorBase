@@ -87,15 +87,33 @@ explains each setting.
 
 ## Stations
 
-The map shows the GNSS-IR sites of [PSMSL](https://psmsl.org/data/gnssir/)
-operated by Geoscience Australia that its caster is streaming. To bring the list
-up to date, run:
+The map shows the stations of the product the instance's engine estimates. Each
+product has its own list in `reflectorbase/stations/`.
+
+**Water level** (`water_level.json`): the GNSS-IR sites of
+[PSMSL](https://psmsl.org/data/gnssir/) operated by Geoscience Australia that
+its caster is streaming. To bring the list up to date, run:
 
     reflectorbase stations
 
-To add a station on that caster by hand, copy an entry in
-`reflectorbase/stations.json` and change its `code`, `name`, `igs`, `lat` and `lon`.
-Stations on another caster are not supported yet.
-
 Each station is compared with the nearest tide gauge of the IOC Sea Level
 Station Monitoring Facility within 5 km, if there is one.
+
+**Soil moisture** (`soil_moisture.json`): kept by hand. It lists Mitchell
+(`mchl`), which gnssrefl uses as a soil moisture example.
+
+To add a station on Geoscience Australia's caster by hand, copy an entry in
+the product's list and change its `code`, `name`, `igs`, `lat` and `lon`, and
+its `ntrip.mountpoint`, which is the `igs` name with a zero after it. Stations
+on another caster are not supported yet.
+
+## Soil moisture
+
+The soil moisture demo engine is chosen when the server is started:
+
+    REFLECTORBASE_ENGINE=soilmoisture-demo reflectorbase serve
+
+Open the live page, choose `mchl` and press *low rate* beside *bootstrap*. The
+engine asks for a year of archive, which is downloaded once and then replayed
+in a few minutes, and the station streams when that is done.
+[soilmoisture-demo](engines/soilmoisture-demo.md) describes what it shows.

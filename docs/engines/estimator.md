@@ -4,12 +4,16 @@ An estimator is the required part of an [engine](index.md). To ReflectorBase it
 is a black box that takes SNR observations and produces estimates.
 
 This page describes only the outside of the box: what ReflectorBase gives an
-estimator and what the default viewer reads back. How an estimator works inside
+estimator, what ReflectorBase reads back whatever the product, and what the
+default viewer reads back from a water level engine. How an estimator works inside
 is documented on its own engine's page, for example
 [live-invsnr-demo](live-invsnr-demo.md).
 
 ```{note}
-This is version 2 of the engine contract. It is a draft and names may change
+This is version 3 of the engine contract. Version 2 required every engine to
+write `tide_estimates.jsonl`; version 3 requires it only of an engine that uses
+the default viewer, and adds the engine's name to `run_metadata.json`. A version
+2 engine follows version 3 as it is. It is a draft and names may change
 before a first stable release.
 ```
 
@@ -83,8 +87,12 @@ instants at or before its cursor.
 
 ## What it writes
 
-Everything goes in the run directory. Record streams end in `.jsonl`: one JSON
-object per line, only ever appended to. Each record has this shape:
+Everything goes in the run directory. ReflectorBase itself reads two things from
+it, whatever the engine estimates: `run_metadata.json` and the checkpoints.
+Everything else is between the estimator and the viewer that presents it.
+
+Record streams end in `.jsonl`: one JSON object per line, only ever appended to.
+Each record has this shape:
 
 ```json
 {"kind": "tide_estimate", "event_time_ns": 1795925100000000000, "data": {}}
@@ -100,10 +108,30 @@ Written when the estimator starts and again as days pass.
 | key | meaning |
 | --- | --- |
 | `station` | the station |
+| `engine.name` | the engine's name, as in its `engine.json`; a run is resumed only by the engine it names |
 | `start_day`, `end_day` | `[year, day of year]` of the first and last day in the run |
 | `finished_at_utc` | set when the estimator exits, null while it runs |
 | `config.output_interval_sec` | seconds between publishes |
 | `config.min_elevation_deg`, `config.max_elevation_deg` | the elevations it uses |
+
+The two elevations are read by the default viewer alone.
+
+### checkpoint.json.gz and checkpoints/ (required for a bootstrap)
+
+Whatever the estimator needs to resume, gzipped JSON. ReflectorBase reads one
+thing from it and treats the rest as private:
+
+```json
+{"cursor": {"event_time_ns": 1795925100000000000}}
+```
+
+An estimator also writes `checkpoints/<year>_<doy>.json.gz` at the end of each
+UTC day, which is how a bootstrap's progress is counted.
+
+## What the default viewer reads
+
+These are the files of a water level engine that uses the default viewer. An
+engine with a viewer of its own writes whatever that viewer reads instead.
 
 ### tide_estimates.jsonl (required)
 
@@ -155,15 +183,3 @@ cannot name a track's satellite.
 One `replay_status` record at the end of each day. The viewer reads
 `data.live.rows_read`, `data.live.rows_decimated` and `data.live.decimate_sec`
 to say whether rows are being thinned away.
-
-### checkpoint.json.gz and checkpoints/ (required for a bootstrap)
-
-Whatever the estimator needs to resume, gzipped JSON. ReflectorBase reads one
-thing from it and treats the rest as private:
-
-```json
-{"cursor": {"event_time_ns": 1795925100000000000}}
-```
-
-An estimator also writes `checkpoints/<year>_<doy>.json.gz` at the end of each
-UTC day, which is how a bootstrap's progress is counted.

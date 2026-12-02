@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>soilmoisture-demo</title>
+<link rel="stylesheet" href="/vendor/uPlot.min.css">
+<script src="/vendor/uPlot.iife.min.js"></script>
+<style>
+  :root {
+    --ink: #16181d; --dim: #6b7280; --line: #dfe3e8; --bg: #ffffff; --panel: #fafbfc;
+    --curve: #1f6feb; --arc: #9aa3ad; --model: #bf8700; --rain: #0f766e; --bad: #cf222e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 10px 14px 16px; font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+         color: var(--ink); background: var(--bg); }
+  #summary { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+  .stat { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); padding: 7px 12px; min-width: 130px; }
+  .stat .label { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+  .stat .value { font-size: 18px; font-weight: 650; }
+  .stat .value small { font-size: 11px; font-weight: 400; color: var(--dim); }
+  .stat.lead .value { color: var(--curve); font-size: 24px; }
+  section { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 12px; }
+  h2 { display: flex; align-items: center; gap: 10px; margin: 0; padding: 6px 10px; font-size: 12px; font-weight: 650;
+       border-bottom: 1px solid var(--line); background: var(--panel); border-radius: 6px 6px 0 0; }
+  h2 .sub { font-weight: 400; color: var(--dim); }
+  h2 .spacer { flex: 1; }
+  .segmented { display: inline-flex; }
+  .segmented button { font: inherit; font-size: 11px; padding: 2px 9px; border: 1px solid var(--line); background: #fff;
+                      color: var(--dim); cursor: pointer; margin-left: -1px; }
+  .segmented button:first-child { border-radius: 5px 0 0 5px; margin-left: 0; }
+  .segmented button:last-child { border-radius: 0 5px 5px 0; }
+  .segmented button.on { color: var(--curve); background: #f2f7ff; border-color: #bcd4f7; font-weight: 600; z-index: 1; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 6px 10px; font-size: 11px; color: var(--dim);
+            border-top: 1px solid var(--line); }
+  .legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 5px; }
+  .legend i.dot { width: 5px; height: 5px; border: 0; border-radius: 50%; background: var(--arc); }
+  .legend i.bar { height: 8px; width: 6px; border: 0; background: var(--rain); }
+  #empty { padding: 28px 14px; color: var(--dim); text-align: center; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  th, td { text-align: right; padding: 3px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-weight: 600; color: var(--dim); background: var(--panel); position: sticky; top: 0; }
+  th:first-child, td:first-child, th.text, td.text { text-align: left; }
+  #tracks { max-height: 300px; overflow: auto; }
+  .status { padding: 1px 7px; border-radius: 9px; font-size: 11px; }
+  .status.used { color: #1a7f37; background: #e8f5ec; }
+  .status.out { color: var(--bad); background: #fdeeee; }
+  .status.wait { color: var(--dim); background: #eef0f3; }
+  .u-legend { display: none; }
+</style>
+</head>
+<body>
+<div id="empty" hidden></div>
+<div id="page" hidden>
+  <div id="summary"></div>
+  <section>
+    <h2>Soil moisture <span class="sub" id="span"></span><span class="spacer"></span>
+      <span class="segmented" id="window" role="group" aria-label="time shown">
+        <button data-days="7">7 d</button><button data-days="30">30 d</button>
+        <button data-days="90">90 d</button><button data-days="0">all</button>
+      </span>
+    </h2>
+    <div id="vwc"></div>
+    <div class="legend">
+      <span><i style="border-color:var(--curve)"></i>curve through the arcs</span>
+      <span><i class="dot"></i>one arc</span>
+      <span id="legend-model" hidden><i style="border-color:var(--model);border-top-style:dashed"></i><span id="model-name"></span></span>
+    </div>
+  </section>
+  <section id="rain-card" hidden>
+    <h2>Rainfall</h2>
+    <div id="rain"></div>
+    <div class="legend"><span><i class="bar"></i>millimetres in each UTC day</span></div>
+  </section>
+  <section>
+    <h2>Tracks <span class="sub" id="track-count"></span></h2>
+    <div id="tracks"></div>
+  </section>
+</div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const asked = new URLSearchParams(location.search);
+const station = (asked.get('station') || '').toLowerCase();
+const POLL_MS = 30000;
+const state = { document: null, reference: null, days: 90, charts: {}, published: null,
+                // the zone the frame shows times in, which it also tells this page when it changes
+                zone: asked.get('zone') === 'local' ? 'local' : 'utc' };
+
+const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const percent = (value) => value == null ? 'none' : `${(100 * value).toFixed(1)}`;
+/** The date an instant reads as in the zone shown: a UTC date's own fields, or the instant itself. */
+const zoned = (seconds) => state.zone === 'local' ? new Date(seconds * 1000)
+  : new Date(seconds * 1000 + new Date(seconds * 1000).getTimezoneOffset() * 60000);
+const zoneName = () => state.zone !== 'local' ? 'UTC'
+  : new Intl.DateTimeFormat([], {timeZoneName: 'short'}).formatToParts(new Date())
+      .find((part) => part.type === 'timeZoneName').value;
+const two = (value) => String(value).padStart(2, '0');
+const day = (seconds) => { const d = zoned(seconds); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
+const stamp = (seconds) => { const d = zoned(seconds); return `${day(seconds)} ${two(d.getHours())}:${two(d.getMinutes())} ${zoneName()}`; };
+
+async function getJSON(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${response.status}`);
+  return response.json();
+}
+
+/** The reference series the user has put beside the data, as hourly columns and daily rain. */
+async function loadReference() {
+  try {
+    const response = await fetch(`/api/live/${encodeURIComponent(station)}/reference`);
+    if (!response.ok) return null;
+    const lines = (await response.text()).split('\n');
+    const rows = lines.filter((line) => line && !line.startsWith('#'));
+    const names = rows.shift().split(',');
+    const at = (name) => names.indexOf(name);
+    const time = [], model = [], rain = new Map();
+    for (const row of rows) {
+      const cells = row.split(',');
+      const when = Date.parse(cells[at('timestamp')]) / 1000;
+      if (!Number.isFinite(when)) continue;
+      time.push(when);
+      model.push(cells[at('soil_moisture_m3m3')] === '' ? null : Number(cells[at('soil_moisture_m3m3')]));
+      const fell = Number(cells[at('precipitation_mm')]);
+      if (Number.isFinite(fell)) {
+        const day = Math.floor(when / 86400) * 86400;
+        rain.set(day, (rain.get(day) || 0) + fell);
+      }
+    }
+    const days = [...rain.keys()].sort((a, b) => a - b);
+    // a day's bar stands at its noon
+    return { time, model, rainTime: days.map((day) => day + 43200), rain: days.map((day) => rain.get(day)) };
+  } catch (_) { return null; }
+}
+
+function renderSummary(doc) {
+  const now = doc.nowcast, counts = doc.counts;
+  const cells = [
+    ['lead', 'soil moisture now', now ? `${percent(now.vwc)}<small> % by volume</small>` : 'none yet'],
+    ['', 'from the arc that ended', now ? `<small>${stamp(now.time)}</small>` : '<small>none</small>'],
+    ['', 'arcs in the last day', now ? String(now.arcs_last_day) : '0'],
+    ['', 'tracks used', `${counts.tracks_used}<small> of ${counts.tracks}</small>`],
+    ['', 'arcs held', `${counts.arcs_with_vwc}<small> of ${counts.arcs}</small>`],
+  ];
+  $('summary').innerHTML = cells.map(([lead, label, value]) =>
+    `<div class="stat ${lead}"><div class="label">${label}</div><div class="value">${value}</div></div>`).join('');
+}
+
+function renderTracks(doc) {
+  const kind = { used: 'used', 'left out': 'out' };
+  const rows = doc.tracks.slice().sort((a, b) => a.satellite - b.satellite || a.direction.localeCompare(b.direction));
+  $('track-count').textContent = `${doc.counts.tracks_used} used of ${rows.length}`;
+  $('tracks').innerHTML = '<table><thead><tr><th>satellite</th><th class="text">direction</th><th>azimuth</th>' +
+    '<th>fixed height</th><th>arcs</th><th>scatter about the curve</th><th class="text">status</th></tr></thead><tbody>' +
+    rows.map((one) => `<tr><td>G${String(one.satellite).padStart(2, '0')}</td><td class="text">${esc(one.direction)}</td>` +
+      `<td>${one.mean_azimuth_deg.toFixed(0)}&deg;</td>` +
+      `<td>${one.height_m == null ? '' : one.height_m.toFixed(2) + ' m'}</td><td>${one.arc_count}</td>` +
+      `<td>${one.scatter == null ? '' : (100 * one.scatter).toFixed(1) + ' %'}</td>` +
+      `<td class="text"><span class="status ${kind[one.status] || 'wait'}">${esc(one.status)}</span></td></tr>`).join('') +
+    '</tbody></table>';
+}
+
+/** Two series on different instants as one uPlot table, with nulls where a series has no value. */
+function join(columns) {
+  const instants = [...new Set(columns.flatMap(([time]) => time))].sort((a, b) => a - b);
+  const index = new Map(instants.map((when, at) => [when, at]));
+  const table = [instants];
+  for (const [time, values] of columns) {
+    const column = new Array(instants.length).fill(undefined);
+    time.forEach((when, at) => { column[index.get(when)] = values[at]; });
+    table.push(column);
+  }
+  return table;
+}
+
+function view(doc) {
+  const times = doc.series.time.length ? doc.series.time : doc.arcs.time;
+  if (!times.length) return null;
+  const last = Math.max(times[times.length - 1], doc.published_time || 0);
+  const first = doc.arcs.time.length ? Math.min(times[0], doc.arcs.time[0]) : times[0];
+  return [state.days ? Math.max(first, last - state.days * 86400) : first, last + 3600];
+}
+
+function axis(label, size) {
+  return { stroke: '#6b7280', grid: { stroke: '#eef0f3' }, ticks: { stroke: '#dfe3e8' }, label, size, labelSize: 16,
+           font: '11px ui-sans-serif, system-ui', labelFont: '11px ui-sans-serif, system-ui' };
+}
+
+function draw(doc) {
+  const reference = state.reference;
+  const span = view(doc);
+  for (const chart of Object.values(state.charts)) chart.destroy();
+  state.charts = {};
+  if (!span) return;
+  const width = Math.max(320, document.body.clientWidth - 30);
+  const scaled = (values) => values.map((value) => value == null ? value : 100 * value);
+  const columns = [[doc.arcs.time, scaled(doc.arcs.vwc)], [doc.series.time, scaled(doc.series.vwc)]];
+  const series = [
+    {},
+    { label: 'arc', stroke: 'transparent', points: { show: true, size: 3, fill: 'rgba(154,163,173,.55)', stroke: 'transparent' } },
+    { label: 'curve', stroke: '#1f6feb', width: 2, spanGaps: false, points: { show: false } },
+  ];
+  if (reference && reference.model.some((value) => value != null)) {
+    columns.push([reference.time, scaled(reference.model)]);
+    series.push({ label: 'model', stroke: '#bf8700', width: 1.2, dash: [5, 4], spanGaps: true, points: { show: false } });
+  }
+  state.charts.vwc = new uPlot({
+    width, height: 300, series, legend: { show: false }, cursor: { drag: { x: false, y: false } }, tzDate: zoned,
+    scales: { x: { time: true, min: span[0], max: span[1] }, y: { range: [0, 50] } },
+    axes: [axis(null, 30), axis('percent by volume', 46)],
+  }, join(columns), $('vwc'));
+  if (reference && reference.rain.length) {
+    state.charts.rain = new uPlot({
+      width, height: 130, legend: { show: false }, cursor: { drag: { x: false, y: false } }, tzDate: zoned,
+      series: [{}, { label: 'rain', fill: 'rgba(15,118,110,.75)', stroke: '#0f766e', width: 0,
+                     paths: uPlot.paths.bars({ size: [0.7, 14] }), points: { show: false } }],
+      scales: { x: { time: true, min: span[0], max: span[1] }, y: { range: (u, low, high) => [0, Math.max(5, high * 1.1)] } },
+      axes: [axis(null, 30), axis('mm in a day', 46)],
+    }, [reference.rainTime, reference.rain], $('rain'));
+  }
+  $('span').textContent = `${day(span[0])} to ${day(span[1])}`;
+}
+
+function paintWindow() {
+  for (const button of $('window').querySelectorAll('button')) {
+    button.classList.toggle('on', Number(button.dataset.days) === state.days);
+  }
+}
+
+function showEmpty(text) {
+  $('page').hidden = true;
+  $('empty').hidden = false;
+  $('empty').textContent = text;
+}
+
+async function tick() {
+  try {
+    const doc = await getJSON(`/api/live/${encodeURIComponent(station)}/run/soil_moisture.json`);
+    $('empty').hidden = true;
+    $('page').hidden = false;
+    if (doc.published_time !== state.published) {
+      state.published = doc.published_time;
+      state.document = doc;
+      renderSummary(doc);
+      renderTracks(doc);
+      draw(doc);
+    }
+  } catch (error) {
+    if (!state.document) {
+      showEmpty(`${station} has no soil moisture yet. Bootstrap the station above: the engine needs ` +
+                'a year of archive before it can follow the station live.');
+    }
+  }
+  setTimeout(tick, POLL_MS);
+}
+
+async function start() {
+  if (!station) return showEmpty('no station was named');
+  state.reference = await loadReference();
+  if (state.reference) {
+    $('rain-card').hidden = !state.reference.rain.length;
+    $('legend-model').hidden = false;
+    $('model-name').textContent = 'reference soil moisture, 0 to 7 cm';
+  }
+  paintWindow();
+  $('window').addEventListener('click', (event) => {
+    if (!event.target.dataset.days) return;
+    state.days = Number(event.target.dataset.days);
+    paintWindow();
+    if (state.document) draw(state.document);
+  });
+  window.addEventListener('message', (event) => {
+    const zone = event.origin === location.origin && event.data && event.data.reflectorbase
+      && event.data.reflectorbase.zone;
+    if (!zone || zone === state.zone) return;
+    state.zone = zone === 'local' ? 'local' : 'utc';
+    if (state.document) { renderSummary(state.document); draw(state.document); }
+  });
+  let resizing = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizing);
+    resizing = setTimeout(() => { if (state.document) draw(state.document); }, 150);
+  });
+  tick();
+}
+start();
+</script>
+</body>
+</html>

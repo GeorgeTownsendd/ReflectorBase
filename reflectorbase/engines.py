@@ -1,4 +1,4 @@
-"""The engine this instance runs, as its folder under ``engines/``, or the packaged demo engine, describes it."""
+"""The engine this instance runs, as its folder under ``engines/``, or a packaged demo engine, describes it."""
 
 from __future__ import annotations
 
@@ -12,8 +12,13 @@ from pathlib import Path
 from . import workspace
 
 DEFAULT = 'live-invsnr-demo'
-#: The demo engine as it ships inside this package; a folder of the same name under ``engines/`` replaces it.
-DEMO = Path(__file__).resolve().parent / 'demo_engine'
+#: The product an engine estimates when its ``engine.json`` names none, and the one the default viewer presents.
+WATER_LEVEL = 'water_level'
+#: The demo engines as they ship inside this package, each in a folder of its name under ``demo_engines/``; a
+#: folder of the same name under the working folder's ``engines/`` replaces one.
+PACKAGED = {folder.name: folder
+            for folder in sorted((Path(__file__).resolve().parent / 'demo_engines').iterdir())
+            if (folder / 'engine.json').is_file()}
 
 
 @dataclass(frozen=True)
@@ -25,6 +30,13 @@ class Engine:
     history_hours: float
     folder: Path
     run: tuple[str, ...]
+    product: str = WATER_LEVEL
+
+    @property
+    def viewer(self) -> Path | None:
+        """The engine's own viewer folder, or None when it brings no ``viewer/index.html``."""
+        folder = self.folder / 'viewer'
+        return folder if (folder / 'index.html').is_file() else None
 
     def run_command(self) -> list[str]:
         """The command that runs the engine on one station, to which the station and options are added."""
@@ -47,7 +59,8 @@ class Engine:
 
     def describe(self) -> dict[str, object]:
         return {'name': self.name, 'title': self.title, 'version': self.version,
-                'bootstrap_days': self.bootstrap_days}
+                'bootstrap_days': self.bootstrap_days, 'product': self.product,
+                'viewer': self.viewer is not None}
 
 
 @lru_cache(maxsize=None)
@@ -55,9 +68,15 @@ def current() -> Engine:
     """The engine named by ``REFLECTORBASE_ENGINE``, or the demo engine."""
     name = os.environ.get('REFLECTORBASE_ENGINE') or DEFAULT
     folder = workspace.root() / 'engines' / name
-    if name == DEFAULT and not folder.is_dir():
-        folder = DEMO
+    if name in PACKAGED and not folder.is_dir():
+        folder = PACKAGED[name]
     manifest = json.loads((folder / 'engine.json').read_text())
     return Engine(str(manifest['name']), str(manifest.get('title') or manifest['name']),
                   str(manifest.get('version') or ''), int(manifest.get('bootstrap_days') or 0),
-                  float(manifest.get('history_hours') or 0.0), folder, tuple(manifest['run']))
+                  float(manifest.get('history_hours') or 0.0), folder, tuple(manifest['run']),
+                  str(manifest.get('product') or WATER_LEVEL))
+
+
+def stations_file(product: str) -> Path:
+    """The list of stations an engine of ``product`` can follow."""
+    return Path(__file__).resolve().parent / 'stations' / f'{product}.json'

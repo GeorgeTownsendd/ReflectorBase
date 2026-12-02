@@ -1,0 +1,24 @@
+{
+ "schema_version": 5,
+ "note": "kept by hand: the stations a soil moisture engine can follow",
+ "stations": [
+  {
+   "code": "mchl",
+   "name": "Mitchell",
+   "igs": "MCHL00AUS",
+   "country": "AUS",
+   "lat": -26.3589,
+   "lon": 148.145,
+   "provider": "Geoscience Australia",
+   "bootstrappable": true,
+   "ntrip": {
+    "mountpoint": "MCHL00AUS0",
+    "streaming": true,
+    "identifier": "Mitchell (QLD)",
+    "format": "RTCM 3.3",
+    "nav": "GPS+GLO+GAL+BDS+QZS",
+    "constellations": ["GPS", "GLO", "GAL", "BDS", "QZS"]
+   }
+  }
+ ]
+}

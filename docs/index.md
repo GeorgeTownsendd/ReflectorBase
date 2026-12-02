@@ -2,8 +2,9 @@
 
 ReflectorBase manages NTRIP streams and engines for GNSS interferometric
 reflectometry, behind a web viewer. It streams a station's SNR data from an
-NTRIP caster, hands it to an engine that turns it into a water level, and draws
-the result beside the nearest tide gauge.
+NTRIP caster, hands it to an engine that turns it into an estimate, and shows the
+result. The engines provided estimate water level, drawn beside the nearest tide
+gauge, and soil moisture.
 
 ```{toctree}
 :caption: ReflectorBase
@@ -22,4 +23,5 @@ engines/folder
 engines/estimator
 engines/viewer
 engines/live-invsnr-demo
+engines/soilmoisture-demo
 ```

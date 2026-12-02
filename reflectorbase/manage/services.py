@@ -24,8 +24,12 @@ class LiveService:
     #: How many days back the newest archive day a bootstrap can expect lies.
     ARCHIVE_LAG_DAYS = 1
 
-    def __init__(self, workspace: Path, stations: dict[str, dict[str, Any]]) -> None:
+    def __init__(self, workspace: Path, stations: dict[str, dict[str, Any]],
+                 product: str = engines.WATER_LEVEL) -> None:
         self.workspace = workspace
+        #: What the instance's engine estimates; only a water level is compared with a tide gauge.
+        self.product = product
+        self.water_level = product == engines.WATER_LEVEL
         self.refl_code = workspace / 'data' / 'refl_code'
         self.runs_root = workspace / 'data' / 'runs'
         self.stations = stations
@@ -81,9 +85,46 @@ class LiveService:
             self.runs[station] = run
         else:
             run.follow()
-        self.gauges.ensure(self.stations[station], self._gauge_since())
-        run.set_gauge(self.gauges.path(station))
+        if self.water_level:
+            self.gauges.ensure(self.stations[station], self._gauge_since())
+            run.set_gauge(self.gauges.path(station))
         return run
+
+    def run_file(self, code: str, name: str) -> Path:
+        """One file of the station's run directory, for an engine's own viewer to read.
+
+        It is the live run's when it has the file, and otherwise the newest bootstrap's, so a viewer
+        can draw a bootstrap while it is still being replayed."""
+        station = self.station(code)['code']
+        if not name or Path(name).name != name or name.startswith('.'):
+            raise ValueError('a run file is named by its file name alone')
+        for run_dir in [*sorted(self.runs_root.glob(f'live_{station}_*'), reverse=True)[:1],
+                        *sorted(self.runs_root.glob(f'bootstrap_{station}_*'), reverse=True)[:1]]:
+            if (run_dir / name).is_file():
+                return run_dir / name
+        raise KeyError(f'{station} has no run file {name}')
+
+    def reference_source(self, station: str) -> str | None:
+        """Where the station's reference series comes from, as its file says in its lines that start with ``#``."""
+        path = self.workspace / 'data' / 'reference' / self.product / f'{station}.csv'
+        try:
+            with path.open(encoding='utf-8') as source:
+                said = []
+                for line in source:
+                    if not line.startswith('#'):
+                        break
+                    said.append(line[1:].strip())
+        except OSError:
+            return None
+        return ' '.join(said) or f'{path.name}, which names no source'
+
+    def reference_file(self, code: str) -> Path:
+        """A reference series the user has put beside the data for an engine's own viewer to draw."""
+        station = self.station(code)['code']
+        path = self.workspace / 'data' / 'reference' / self.product / f'{station}.csv'
+        if not path.is_file():
+            raise KeyError(f'no reference series at {path}')
+        return path
 
     def _bootstrap_of(self, station: str) -> Path | None:
         """The station's finished bootstrap, whose end the live page draws ahead of its live run."""
@@ -118,8 +159,10 @@ class LiveService:
             if job.get('state') in ('failed', 'interrupted', 'cancelled'):
                 session = {'state': 'failed', 'station': station,
                            'message': job.get('message') or job['state'], 'job': job}
-        snapshot = evidence.health(self.refl_code, station, self._run(station), session)
-        snapshot['gauge'] = self.gauges.status(station)
+        snapshot = evidence.health(self.refl_code, station, self._run(station), session,
+                                   water_level=self.water_level)
+        snapshot['gauge'] = self.gauges.status(station) if self.water_level else {'state': 'none'}
+        snapshot['reference'] = self.reference_source(station)
         snapshot['checkpoint_available'] = (
             session.get('state') in self.sessions.BUSY
             or self._checkpoint_available(station)
@@ -209,11 +252,13 @@ class LiveService:
         started: list[str] = []
         failed: dict[str, str] = {}
         # the stream is asked for all of them first, so it starts once for them all
-        for code in self.wanted():
+        # a station kept streaming by an instance of another product is not on this one's list
+        wanted = [code for code in self.wanted() if code in self.stations]
+        for code in wanted:
             igs = (self.stations.get(code) or {}).get('igs')
             if igs:
                 self.sessions.streams.want(code, live.mountpoint_for(igs))
-        for code in self.wanted():
+        for code in wanted:
             with self.lock:
                 busy = code in self.starting
             if busy or self.sessions.status(code).get('state') in self.sessions.BUSY:
@@ -225,12 +270,12 @@ class LiveService:
                 failed[code] = f'{type(error).__name__}: {error}'
                 with self.lock:
                     self.failures[code] = failed[code]
-        return {'wanted': self.wanted(), 'started': started, 'failed': failed}
+        return {'wanted': wanted, 'started': started, 'failed': failed}
 
     def _bootstrap_days(self, days: Any) -> int:
         """The bootstrap length asked for, or the default when none is given."""
         if days is None:
-            return self.BOOTSTRAP_DAYS
+            return engines.current().bootstrap_days or self.BOOTSTRAP_DAYS
         low, high = self.BOOTSTRAP_DAYS_RANGE
         try:
             days = int(days)
@@ -289,7 +334,8 @@ class LiveService:
             shutil.rmtree(run_dir)
 
     def _ensure_station_config(self, station: dict[str, Any]) -> None:
-        live.ensure_station_files(self.refl_code, station['code'], station.get('lat'), station.get('lon'))
+        live.ensure_station_files(self.refl_code, station['code'], station.get('lat'), station.get('lon'),
+                                  invsnr=self.water_level)
 
     def _newest_archive_day(self) -> date:
         """The latest day whose archive file a bootstrap can expect to find."""
@@ -298,7 +344,7 @@ class LiveService:
     def _start_bootstrap(self, station: dict[str, Any], rate: str,
                          replace_live: bool = False, days: int | None = None) -> None:
         stop = self._newest_archive_day()
-        start = stop - timedelta(days=(days or self.BOOTSTRAP_DAYS) - 1)
+        start = stop - timedelta(days=self._bootstrap_days(days) - 1)
         code = station['code']
         job = self.downloads.bootstrap(code, station.get('igs') or '', start, stop,
                                        stream_after=True,

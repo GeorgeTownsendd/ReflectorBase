@@ -30,8 +30,9 @@ reflectorbase = "reflectorbase.cli:main"
 include = ["reflectorbase*"]
 
 [tool.setuptools.package-data]
-reflectorbase = ["stations.json", "viewer/*.html", "viewer/*.svg", "viewer/vendor/*",
-                 "demo_engine/engine.json", "demo_engine/estimator/*.py"]
+reflectorbase = ["stations/*.json", "viewer/*.html", "viewer/*.svg", "viewer/vendor/*",
+                 "demo_engines/*/engine.json", "demo_engines/*/estimator/*.py",
+                 "demo_engines/*/viewer/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

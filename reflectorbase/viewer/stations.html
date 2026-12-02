@@ -160,7 +160,8 @@ function drawMap(stations) {
     state.markers.set(station.code, marker);
   }
   if (stations.length) {
-    map.fitBounds(L.latLngBounds(stations.map((station) => [station.lat, at(station.lon)])).pad(0.12));
+    // a list of one station is not zoomed in to the antenna
+    map.fitBounds(L.latLngBounds(stations.map((station) => [station.lat, at(station.lon)])).pad(0.12), {maxZoom: 6});
   }
   state.map = map;
 }
@@ -184,7 +185,7 @@ function renderMeta(data) {
   const chips = [
     ['stations', data.stations.length],
     ['generated', data.generated_utc],
-  ];
+  ].filter(([, value]) => value != null);
   $('meta').innerHTML = chips.map(([key, value]) =>
     `<span class="chip">${esc(key)} <b>${esc(value)}</b></span>`).join('');
 }

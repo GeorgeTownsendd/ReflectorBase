@@ -124,16 +124,16 @@ def write_invsnr_config(refl_code: Path, station: str, latitude: float, longitud
 
 
 def ensure_station_files(refl_code: Path, station: str,
-                         latitude: float | None, longitude: float | None) -> None:
-    """Write the station's standard files where none is present: its station JSON and its invsnr
-    input file. A file already there, such as one the user has edited, is kept."""
+                         latitude: float | None, longitude: float | None, invsnr: bool = True) -> None:
+    """Write the station's standard files where none is present: its station JSON and, when
+    ``invsnr`` is set, its invsnr input file. A file already there, such as one the user has edited, is kept."""
     try:
         station_config(refl_code, station)
     except ValueError:
         if latitude is None or longitude is None:
             raise
         write_station_config(refl_code, station, latitude, longitude)
-    if latitude is not None and longitude is not None \
+    if invsnr and latitude is not None and longitude is not None \
             and not any(one.is_file() for one in invsnr_config_places(refl_code, station)):
         write_invsnr_config(refl_code, station, latitude, longitude, MAX_RESOLVABLE_RH_M)
 
@@ -208,6 +208,10 @@ def checkpoint_for(runs_root: Path, station: str, run: str | None = None) -> Pat
         except (OSError, ValueError):
             continue
         if str(document.get('station') or '').lower() != station.lower():
+            continue
+        # a run that names another engine is not this engine's to resume; one that names none is from before runs did
+        written_by = (document.get('engine') or {}).get('name') if isinstance(document.get('engine'), dict) else None
+        if written_by and written_by != engines.current().name:
             continue
         reach = _cursor_reach(document.get('end_day'))
         if reach is not None and reach < (oldest if best is None else best[0]):

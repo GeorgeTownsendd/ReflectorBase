@@ -28,25 +28,31 @@ publish. It does not estimate anything itself.
 - **Run directories.** Each station's engine writes what it publishes into a run
   directory. That directory is the whole interface between an engine and the
   rest.
-- **Default viewer.** The station map and the live page: the water level beside
-  the tide gauge, the arcs, the tracks and where their reflections fall.
+- **Stations.** One list for each product an engine can estimate, in
+  `reflectorbase/stations/`. The instance shows the list of its engine's product.
+- **Frame and default viewer.** The station map and the live page with its
+  controls, which every engine is shown in, and below them the default viewer:
+  the water level beside the tide gauge, the arcs, the tracks and where their
+  reflections fall.
 
 ## Layer 3: an engine
 
-An engine turns SNR rows into estimates. A ReflectorBase instance runs one
-engine. An engine is a folder with two parts:
+An engine turns SNR rows into estimates of one product, water level or soil
+moisture. A ReflectorBase instance runs one engine. An engine is a folder with
+two parts:
 
-- an **estimator**, which is required: it reads SNR files and writes a run
+- an **estimator**, which is required: it reads SNR rows and writes a run
   directory;
-- a **viewer**, which is optional. A default viewer with limited functionality
-  is provided.
+- a **viewer**, shown on the live page. A water level engine may leave it out
+  and use the default viewer; any other engine brings its own.
 
-Two engines exist today.
+Three engines exist today.
 
-| engine | estimator | viewer | where |
-| --- | --- | --- | --- |
-| [live-invsnr-demo](engines/live-invsnr-demo.md) | a small inverse fit of the last few hours of SNR | none, it uses the default viewer | provided as a demo engine |
-| ReflectorGraph | a real-time estimator that keeps its own state between publishes | its own panels beside the default viewer | in development, not yet public |
+| engine | product | estimator | viewer | where |
+| --- | --- | --- | --- | --- |
+| [live-invsnr-demo](engines/live-invsnr-demo.md) | water level | a small inverse fit of the last few hours of SNR | none, it uses the default viewer | provided as a demo engine |
+| [soilmoisture-demo](engines/soilmoisture-demo.md) | soil moisture | the phase of every GPS L2C arc against a year of its track | its own | provided as a demo engine |
+| ReflectorGraph | water level | a real-time estimator that keeps its own state between publishes | its own panels below the default viewer | in development, not yet public |
 
 See [The engine folder](engines/folder.md) for how an engine is laid out and
 [The estimator](engines/estimator.md) for what one reads and writes.

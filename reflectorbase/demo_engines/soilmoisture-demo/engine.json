@@ -1,0 +1,13 @@
+{
+  "name": "soilmoisture-demo",
+  "title": "soilmoisture-demo",
+  "version": "0.1.0",
+  "contract": 3,
+  "product": "soil_moisture",
+  "bootstrap_days": 365,
+  "history_hours": 0,
+  "run": [
+    "{python}",
+    "{engine}/estimator/engine.py"
+  ]
+}

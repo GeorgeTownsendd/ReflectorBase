@@ -18,8 +18,15 @@ from .. import engines, workspace
 from ..manage import download, services
 
 HERE = Path(__file__).resolve().parent
-#: The stations on the map.
-STATIONS = HERE.parent / 'stations.json'
+#: What a file of an engine's own viewer is served as, by its suffix; no other file is served.
+VIEWER_TYPES = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.svg': 'image/svg+xml',
+    '.png': 'image/png',
+}
 DEFAULT_POINTS = 3000
 MAX_POINTS = 20000
 
@@ -36,9 +43,12 @@ class Application:
     """The stations on the map and the service that manages their streams and engines."""
 
     def __init__(self) -> None:
+        engine = engines.current()
+        #: The stations on the map: those an engine of this instance's product can follow.
+        self.stations_file = engines.stations_file(engine.product)
         stations = {item['code']: item for item in
-                    json.loads(STATIONS.read_text())['stations']}
-        self.live = services.LiveService(workspace.root(), stations)
+                    json.loads(self.stations_file.read_text())['stations']}
+        self.live = services.LiveService(workspace.root(), stations, engine.product)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -67,8 +77,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_file(HERE / 'vendor' / name, VENDOR[name])
             if route == '/api/engine':
                 return self.send_json(engines.current().describe())
+            if route.startswith('/engine/'):
+                return self.engine_file(route[len('/engine/'):])
             if route == '/api/stations':
-                return self.send_file(STATIONS, 'application/json; charset=utf-8')
+                return self.send_file(self.application.stations_file, 'application/json; charset=utf-8')
             if route == '/api/streaming':
                 return self.send_json(self.application.live.streaming())
             if route.startswith('/api/live/'):
@@ -131,6 +143,12 @@ class Handler(BaseHTTPRequestHandler):
         if action == 'window':
             start, stop, points = self.window(query)
             return self.send_json(self.application.live.window(station, start, stop, points))
+        if action.startswith('run/'):
+            return self.send_file(self.application.live.run_file(station, action[len('run/'):]),
+                                  'application/json; charset=utf-8')
+        if action == 'reference':
+            return self.send_file(self.application.live.reference_file(station),
+                                  'text/csv; charset=utf-8')
         if action == 'samples':
             try:
                 satellite = int(query.get('satellite', [''])[0])
@@ -142,6 +160,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(self.application.live.samples(
                 station, satellite, frequency, path_id))
         self.send_error(404, 'no such route')
+
+    def engine_file(self, name: str) -> None:
+        """Serve one file of the engine's own viewer, from inside its ``viewer/`` folder only."""
+        folder = engines.current().viewer
+        if folder is None:
+            return self.send_error(404, 'this engine has no viewer of its own')
+        path = (folder / (name or 'index.html')).resolve()
+        if folder.resolve() not in path.parents or path.suffix not in VIEWER_TYPES:
+            return self.send_error(404, 'not a viewer file')
+        self.send_file(path, VIEWER_TYPES[path.suffix])
 
     @staticmethod
     def window(query: dict[str, list[str]]) -> tuple[float | None, float | None, int]:
