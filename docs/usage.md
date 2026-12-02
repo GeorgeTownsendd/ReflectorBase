@@ -100,7 +100,9 @@ Each station is compared with the nearest tide gauge of the IOC Sea Level
 Station Monitoring Facility within 5 km, if there is one.
 
 **Soil moisture** (`soil_moisture.json`): kept by hand. It lists Mitchell
-(`mchl`), which gnssrefl uses as a soil moisture example.
+(`mchl`), one of the
+[soil moisture examples](https://gnssrefl.readthedocs.io/en/latest/use_cases/use_mchl.html)
+in gnssrefl's documentation.
 
 To add a station on Geoscience Australia's caster by hand, copy an entry in
 the product's list and change its `code`, `name`, `igs`, `lat` and `lon`, and

@@ -204,9 +204,12 @@ function draw(doc) {
     columns.push([reference.time, scaled(reference.model)]);
     series.push({ label: 'model', stroke: '#bf8700', width: 1.2, dash: [5, 4], spanGaps: true, points: { show: false } });
   }
+  // the axis reaches the highest of the curve and the reference, and never stops short of 50 percent
+  const top = Math.max(50, ...columns.slice(1).map(([, values]) =>
+    values.reduce((most, value) => value == null ? most : Math.max(most, value), 0)));
   state.charts.vwc = new uPlot({
     width, height: 300, series, legend: { show: false }, cursor: { drag: { x: false, y: false } }, tzDate: zoned,
-    scales: { x: { time: true, min: span[0], max: span[1] }, y: { range: [0, 50] } },
+    scales: { x: { time: true, min: span[0], max: span[1] }, y: { range: [0, Math.ceil(top / 10) * 10] } },
     axes: [axis(null, 30), axis('percent by volume', 46)],
   }, join(columns), $('vwc'));
   if (reference && reference.rain.length) {
