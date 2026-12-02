@@ -29,11 +29,8 @@ from ..runs import read_checkpoint
 from ..viewer.evidence import span_text, stream_path, today_utc
 from .stations import MAX_RESOLVABLE_RH_M
 
-#: Default NTRIP caster (Geoscience Australia).  A mountpoint is the
-#: nine-character IGS name with a trailing zero.
-# TODO: Support multiple NTRIP casters per station (gnssrefl's stream2snr
-# already supports multiple casters in stream2snr.json; read an optional
-# ntrip.caster from the station entry instead of assuming this single CASTER).
+#: Default NTRIP caster (Geoscience Australia) when a station entry names none.
+#: A GA mountpoint is the nine-character IGS name with a trailing zero.
 CASTER = 'ntrip.data.gnss.ga.gov.au'
 
 #: Every band the four constellations carry, in gnssrefl's own numbering, which
@@ -357,11 +354,11 @@ class Streams:
         self.path = Path(log).with_name('stream2snr_live.json')
         self.log = Path(log)
         self.caster = caster
-        #: Station to mountpoint: those asked for, those the running process has
-        #: and those the last start was made for.
-        self.wanted: dict[str, str] = {}
-        self.running: dict[str, str] = {}
-        self.attempted: dict[str, str] = {}
+        #: Station to (caster, mountpoint): those asked for, those the running
+        #: process has and those the last start was made for.
+        self.wanted: dict[str, tuple[str, str]] = {}
+        self.running: dict[str, tuple[str, str]] = {}
+        self.attempted: dict[str, tuple[str, str]] = {}
         self.changed_at = 0.0
         self.started_at = float('-inf')
         self.child: Child | None = None
@@ -376,11 +373,12 @@ class Streams:
         self.stopping = threading.Event()
         self.thread: threading.Thread | None = None
 
-    def want(self, station: str, mountpoint: str) -> None:
+    def want(self, station: str, mountpoint: str, caster: str | None = None) -> None:
         """Stream a station from now on."""
+        target = (caster or self.caster, mountpoint)
         with self.lock:
-            if self.wanted.get(station) != mountpoint:
-                self.wanted[station] = mountpoint
+            if self.wanted.get(station) != target:
+                self.wanted[station] = target
                 self.changed_at = time.monotonic()
             if self.thread is None and not self.stopping.is_set():
                 self.thread = threading.Thread(target=self._watch, daemon=True)
@@ -397,18 +395,20 @@ class Streams:
         with self.lock:
             return self.refused.get(station) or self.error
 
-    def config(self, wanted: dict[str, str]) -> dict[str, Any]:
-        """The streams file for these stations: the caster as the user's own file gives it and each station's position."""
-        stations = {}
-        for station, mountpoint in sorted(wanted.items()):
+    def config(self, wanted: dict[str, tuple[str, str]]) -> dict[str, Any]:
+        """The streams file for these stations: each caster as the user's file gives it and each station's position."""
+        casters: dict[str, dict[str, Any]] = {}
+        stations: dict[str, dict[str, Any]] = {}
+        for station, (caster, mountpoint) in sorted(wanted.items()):
+            if caster not in casters:
+                casters[caster] = caster_entry(self.refl_code, caster)
             position = json.loads(station_config(self.refl_code, station).read_text())
-            stations[station] = {'caster': self.caster, 'mountpoint': mountpoint,
+            stations[station] = {'caster': caster, 'mountpoint': mountpoint,
                                  'lat': position['lat'], 'lon': position['lon'],
                                  'ht': position.get('ht', 0.0)}
-        return {'casters': {self.caster: caster_entry(self.refl_code, self.caster)},
-                'stations': stations}
+        return {'casters': casters, 'stations': stations}
 
-    def _write(self, wanted: dict[str, str]) -> None:
+    def _write(self, wanted: dict[str, tuple[str, str]]) -> None:
         """Write the streams file, which holds the caster password, readable by its owner alone."""
         body = json.dumps(self.config(wanted), indent=1)
         temporary = self.path.with_suffix('.tmp')
@@ -477,7 +477,7 @@ class Streams:
                 return
             self._start(wanted, now)
 
-    def _start(self, wanted: dict[str, str], now: float) -> None:
+    def _start(self, wanted: dict[str, tuple[str, str]], now: float) -> None:
         if self.child is not None:
             self.child.stop()
         self.attempted, self.started_at = wanted, now
@@ -522,10 +522,12 @@ class Session:
     """One station followed live: the engine over the file ``stream2snr`` writes."""
 
     def __init__(self, station: str, igs: str, run_dir: Path, resume_from: Path | None,
-                 refl_code: Path, streams: Streams):
+                 refl_code: Path, streams: Streams, *,
+                 mountpoint: str | None = None, caster: str | None = None):
         self.station = station.lower()
         self.igs = igs
-        self.mountpoint = mountpoint_for(igs)
+        self.mountpoint = mountpoint or mountpoint_for(igs)
+        self.caster = caster or streams.caster
         self.run_dir = Path(run_dir)
         self.resume_from = None if resume_from is None else Path(resume_from)
         self.refl_code = Path(refl_code)
@@ -577,7 +579,7 @@ class Session:
                 self.streams.drop(self.station)
 
     def _run(self) -> None:
-        self.streams.want(self.station, self.mountpoint)
+        self.streams.want(self.station, self.mountpoint, self.caster)
         if not self._wait_for_stream():
             return
         self.engine.start()
@@ -631,7 +633,7 @@ class Session:
             state, message = self.state, self.message
         return {
             'state': state, 'message': message, 'station': self.station, 'igs': self.igs,
-            'mountpoint': self.mountpoint, 'caster': self.streams.caster,
+            'mountpoint': self.mountpoint, 'caster': self.caster,
             'run': self.run_dir.name, 'run_dir': str(self.run_dir),
             'resume_from': None if self.resume_from is None else str(self.resume_from), 'sp3': self.streams.orbit,
             'started_utc': self.started_utc, 'snr_path': str(self.snr_path()),
@@ -699,7 +701,8 @@ class LiveSessions:
         self.sessions: dict[str, Session] = {}
         self.lock = threading.Lock()
 
-    def start(self, station: str, igs: str, *, run: str | None = None) -> Session:
+    def start(self, station: str, igs: str, *, run: str | None = None,
+              mountpoint: str | None = None, caster: str | None = None) -> Session:
         station = station.lower()
         with self.lock:
             held = self.sessions.get(station)
@@ -713,10 +716,12 @@ class LiveSessions:
                     + ', which this server does not own; stop it first, or two '
                     'engines will write one run directory'
                 )
-            if not igs:
-                raise ValueError(f'{station} has no IGS name, so no mountpoint can be formed')
+            target_mountpoint = mountpoint or (mountpoint_for(igs) if igs else '')
+            if not target_mountpoint:
+                raise ValueError(f'{station} has no mountpoint or IGS name')
+            target_caster = caster or self.streams.caster
             station_config(self.refl_code, station)
-            caster_entry(self.refl_code)
+            caster_entry(self.refl_code, target_caster)
             try:
                 resume = checkpoint_for(self.runs_root, station, run)
             except ValueError:
@@ -726,7 +731,8 @@ class LiveSessions:
             run_dir = (Path(self.runs_root) / run_name(station) if resume is None
                        else live_run_dir(self.runs_root, station, resume))
             session = Session(station, igs, run_dir, resume,
-                              self.refl_code, self.streams)
+                              self.refl_code, self.streams,
+                              mountpoint=target_mountpoint, caster=target_caster)
             self.sessions[station] = session
         threading.Thread(target=session.run, daemon=True).start()
         return session

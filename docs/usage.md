@@ -21,10 +21,6 @@ When stream2snr is in a gnssrefl release:
     mentions the streams file;
   - ReflectorBase can then be published on PyPI, which does not accept a
     dependency on a git branch.
-
-TODO: Wire up multi-caster support in reflectorbase/manage/live.py (gnssrefl's
-stream2snr already supports multiple casters; read per-station caster config
-instead of assuming GA's caster) and remove the single-caster caveat below.
 -->
 
 ReflectorBase needs Python 3.11 or later.
@@ -108,10 +104,10 @@ Station Monitoring Facility within 5 km, if there is one.
 [soil moisture examples](https://gnssrefl.readthedocs.io/en/latest/use_cases/use_mchl.html)
 in gnssrefl's documentation.
 
-To add a station on Geoscience Australia's caster by hand, copy an entry in
-the product's list and change its `code`, `name`, `igs`, `lat` and `lon`, and
-its `ntrip.mountpoint`, which is the `igs` name with a zero after it. Stations
-on another caster are not supported yet.
+To add a station by hand, copy an entry in the product's list and change its
+`code`, `name`, `igs`, `lat`, `lon`, and `ntrip.mountpoint`. To stream from
+another NTRIP caster, set `ntrip.caster` to that caster's name and list its
+credentials under `casters` in `stream2snr.json`.
 
 ## Soil moisture
 

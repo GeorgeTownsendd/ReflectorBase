@@ -115,8 +115,89 @@ class IOC:
         return rows_of(payload, sensor)
 
 
+class NOAA:
+    """NOAA CO-OPS tides and currents API, which serves US coastal water levels
+    with no login required."""
+
+    name = 'noaa'
+    title = 'NOAA Center for Operational Oceanographic Products and Services'
+    url = 'https://tidesandcurrents.noaa.gov'
+    API = 'https://api.tidesandcurrents.noaa.gov/api/prod/datagetter'
+    STATIONS_API = 'https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations.json?type=waterlevels'
+    DEFAULT_DATUM = 'MSL'
+    CHUNK_DAYS = 31
+
+    def __init__(self, fetch: Callable[[str], Any] | None = None):
+        self._fetch = fetch or self._get_json
+
+    @staticmethod
+    def _get_json(url: str) -> Any:
+        request = urllib.request.Request(url, headers={'User-Agent': 'reflectorbase'})
+        with urllib.request.urlopen(request, timeout=TIMEOUT_SEC) as response:
+            return json.loads(response.read().decode('utf-8'))
+
+    def listing(self, directory: Path) -> list[dict[str, Any]]:
+        """Every water-level station NOAA lists, cached on disk for a week."""
+        cached = Path(directory) / 'noaa_stations.json'
+        if cached.is_file() and time.time() - cached.stat().st_mtime < STATION_LIST_MAX_AGE_SEC:
+            payload = json.loads(cached.read_text())
+        else:
+            payload = self._fetch(self.STATIONS_API)
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            temporary = cached.with_suffix('.tmp')
+            temporary.write_text(json.dumps(payload))
+            temporary.replace(cached)
+        return [{'source': self.name, 'code': str(row['id']),
+                 'location': str(row.get('name') or ''),
+                 'lat': row.get('lat'), 'lon': row.get('lng')}
+                for row in (payload.get('stations') or ()) if row.get('id')]
+
+    def readings(self, code: str, sensor: str | None, start: datetime,
+                 stop: datetime) -> tuple[str | None, list[tuple[str, float]]]:
+        """Water levels for one station over up to 31 days; ``sensor`` names the datum."""
+        datum = sensor or self.DEFAULT_DATUM
+        query = urllib.parse.urlencode({
+            'begin_date': start.strftime('%Y%m%d %H:%M'),
+            'end_date': stop.strftime('%Y%m%d %H:%M'),
+            'station': str(code),
+            'product': 'water_level',
+            'datum': datum,
+            'time_zone': 'gmt',
+            'units': 'metric',
+            'format': 'json',
+        })
+        payload = self._fetch(f'{self.API}?{query}')
+        rows = []
+        for entry in payload.get('data') or ():
+            stamp, val = entry.get('t'), entry.get('v')
+            if not stamp or val in (None, ''):
+                continue
+            rows.append((str(stamp).strip().replace(' ', 'T') + ':00Z', float(val)))
+        return datum, sorted(set(rows))
+
+
 #: The sources a station's gauge is looked for in.
-SOURCES: tuple[Any, ...] = (IOC(),)
+SOURCES: tuple[Any, ...] = (IOC(), NOAA())
+
+
+def fetch_span(source_name: str, code: str, sensor: str | None,
+               start: datetime, stop: datetime,
+               sources: tuple[Any, ...] = SOURCES) -> tuple[str | None, list[tuple[str, float]]]:
+    """Fetch a gauge's readings over an arbitrary span, chunked to its source's limit."""
+    by_name = {one.name: one for one in sources}
+    if source_name not in by_name:
+        raise ValueError(f'unknown gauge source {source_name!r}')
+    source = by_name[source_name]
+    step = timedelta(days=getattr(source, 'CHUNK_DAYS', CHUNK_DAYS))
+    chosen = sensor
+    rows: list[tuple[str, float]] = []
+    cursor = start
+    while cursor <= stop:
+        chunk_end = min(stop, cursor + step - timedelta(minutes=1))
+        chosen, chunk = source.readings(code, chosen, cursor, chunk_end)
+        rows.extend(chunk)
+        cursor = chunk_end + timedelta(minutes=1)
+    return chosen, sorted(set(rows))
 
 
 class Follower:
@@ -164,8 +245,12 @@ class Follower:
             except (KeyError, TypeError, ValueError):
                 away = None
             return {**gauge, 'distance_km': away}
-        listing = [gauge for source in self.sources.values()
-                   for gauge in source.listing(self.directory)]
+        listing = []
+        for source in self.sources.values():
+            try:
+                listing.extend(source.listing(self.directory))
+            except Exception:  # one unreachable directory must not hide the other sources
+                continue
         return nearest(listing, self.latitude, self.longitude)
 
     def _resume(self) -> None:

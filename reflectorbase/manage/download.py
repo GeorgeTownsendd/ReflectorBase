@@ -26,6 +26,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -60,6 +61,7 @@ WUM_NRT_FROM = date(2024, 7, 5)
 SAMPLE_RATE = 30
 SNR_TYPE = 66
 RATES = {'low': 30, 'high': 1}
+NOAA_CORS = 'https://noaa-cors-pds.s3.amazonaws.com/rinex'
 
 
 def day_range(start: date, stop: date) -> list[tuple[int, int]]:
@@ -239,6 +241,79 @@ def ensure_tools(refl_code: Path) -> None:
         system = 'mac-newchip' if platform.machine() == 'arm64' else 'macos'
     subprocess.run([sys.executable, '-m', 'gnssrefl.installexe_cl', system],
                    env=live.environment(refl_code), capture_output=True, text=True, timeout=600)
+
+
+def compress_snr(path: Path) -> Path:
+    """Gzip an uncompressed SNR file in place and return the compressed path."""
+    if path.suffix == '.gz':
+        return path
+    target = Path(f'{path}.gz')
+    with path.open('rb') as src, gzip.open(target, 'wb', compresslevel=6) as dst:
+        shutil.copyfileobj(src, dst)
+    path.unlink()
+    return target
+
+
+def fetch_noaa_cors(station: str, year: int, doy: int, refl_code: Path, *,
+                    orbit: str = ORBIT, timeout: int = 1800) -> None:
+    """Download one RINEX file from NOAA's public CORS S3 bucket and convert it with gnssrefl."""
+    sta = station.lower()
+    yy = f'{year % 100:02d}'
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        local: Path | None = None
+        for ext in (f'{yy}o.gz', f'{yy}d.gz'):
+            name = f'{sta}{doy:03d}0.{ext}'
+            url = f'{NOAA_CORS}/{year}/{doy:03d}/{sta}/{name}'
+            try:
+                with urllib.request.urlopen(url, timeout=60) as resp:
+                    raw = work / name[:-3]
+                    with gzip.GzipFile(fileobj=resp) as src, raw.open('wb') as dst:
+                        shutil.copyfileobj(src, dst)
+                    local = raw
+                    break
+            except OSError:
+                continue
+        if local is None:
+            return
+        subprocess.run(
+            [sys.executable, '-m', 'gnssrefl.rinex2snr_cl', sta, str(year), str(doy),
+             '-nolook', 'True', '-orb', orbit, '-snr', str(SNR_TYPE)],
+            cwd=work, env=live.environment(refl_code), stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, timeout=timeout)
+
+
+def ensure_day(refl_code: Path, station: str, day: date, *, igs: str = '',
+               archive: str = ARCHIVE, orbit: str = ORBIT, rate: str = 'low',
+               compress: bool = True, timeout: int = 1800) -> Path | None:
+    """Ensure one day's SNR file is on disk, fetching via gnssrefl when absent."""
+    year, doy = day.year, day.timetuple().tm_yday
+    existing = snr_path(refl_code, station, year, doy)
+    if existing is not None:
+        return existing
+    if archive == 'none':
+        return None
+    ensure_tools(refl_code)
+    ensure_orbit(refl_code, orbit, day)
+    if archive == 'noaa-cors':
+        fetch_noaa_cors(station, year, doy, refl_code, orbit=orbit, timeout=timeout)
+    else:
+        targets = [igs] if igs else []
+        if not targets or targets[0].lower() != station.lower():
+            targets.append(station)
+        for target in targets:
+            subprocess.run(
+                [sys.executable, '-m', 'gnssrefl.rinex2snr_cl', target, str(year), str(doy),
+                 '-archive', archive, '-orb', orbit, '-rate', rate,
+                 '-samplerate', str(RATES[rate]), '-snr', str(SNR_TYPE)],
+                env=live.environment(refl_code), stdin=subprocess.DEVNULL,
+                capture_output=True, text=True, timeout=timeout)
+            if snr_path(refl_code, station, year, doy) is not None:
+                break
+    found = snr_path(refl_code, station, year, doy)
+    if found is None:
+        return None
+    return compress_snr(found) if compress else found
 
 
 def fetch_day(job: 'Job', year: int, doy: int, orbit: str = ORBIT) -> str:

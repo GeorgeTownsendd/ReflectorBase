@@ -215,6 +215,13 @@ class LiveService:
         return evidence.track_samples(self.refl_code, station, satellite, frequency,
                                       evidence.now_utc(), run=run, path_id=path_id)
 
+    @staticmethod
+    def _ntrip_target(station: dict[str, Any]) -> tuple[str | None, str | None]:
+        """The station's (caster, mountpoint), falling back to GA and ``igs + '0'``."""
+        ntrip = station.get('ntrip') or {}
+        mountpoint = ntrip.get('mountpoint') or (live.mountpoint_for(station['igs']) if station.get('igs') else None)
+        return ntrip.get('caster') or None, mountpoint
+
     def start(self, code: str) -> dict[str, Any]:
         station = self.station(code)
         code = station['code']
@@ -225,7 +232,8 @@ class LiveService:
         self._ensure_station_config(station)
         if not self._checkpoint_available(code):
             raise RuntimeError(f'{code} has no bootstrap checkpoint')
-        self.sessions.start(code, station.get('igs') or '')
+        caster, mountpoint = self._ntrip_target(station)
+        self.sessions.start(code, station.get('igs') or '', mountpoint=mountpoint, caster=caster)
         self._want(code, True)
         return self.snapshot(code)
 
@@ -255,9 +263,10 @@ class LiveService:
         # a station kept streaming by an instance of another product is not on this one's list
         wanted = [code for code in self.wanted() if code in self.stations]
         for code in wanted:
-            igs = (self.stations.get(code) or {}).get('igs')
-            if igs:
-                self.sessions.streams.want(code, live.mountpoint_for(igs))
+            station = self.stations.get(code) or {}
+            caster, mountpoint = self._ntrip_target(station)
+            if mountpoint:
+                self.sessions.streams.want(code, mountpoint, caster)
         for code in wanted:
             with self.lock:
                 busy = code in self.starting
@@ -364,7 +373,8 @@ class LiveService:
                 raise RuntimeError(job.message or f'bootstrap {job.state}')
             if replace_live:
                 self._retire_live(code)
-            self.sessions.start(code, station.get('igs') or '')
+            caster, mountpoint = self._ntrip_target(station)
+            self.sessions.start(code, station.get('igs') or '', mountpoint=mountpoint, caster=caster)
             self._want(code, True)
         except Exception as error:
             with self.lock:
