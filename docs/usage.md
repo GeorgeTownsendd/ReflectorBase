@@ -21,6 +21,10 @@ When stream2snr is in a gnssrefl release:
     mentions the streams file;
   - ReflectorBase can then be published on PyPI, which does not accept a
     dependency on a git branch.
+
+TODO: Wire up multi-caster support in reflectorbase/manage/live.py (gnssrefl's
+stream2snr already supports multiple casters; read per-station caster config
+instead of assuming GA's caster) and remove the single-caster caveat below.
 -->
 
 ReflectorBase needs Python 3.11 or later.

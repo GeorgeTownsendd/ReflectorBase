@@ -29,8 +29,11 @@ from ..runs import read_checkpoint
 from ..viewer.evidence import span_text, stream_path, today_utc
 from .stations import MAX_RESOLVABLE_RH_M
 
-#: Geoscience Australia's caster.  A mountpoint is the nine-character IGS name
-#: with a trailing zero.
+#: Default NTRIP caster (Geoscience Australia).  A mountpoint is the
+#: nine-character IGS name with a trailing zero.
+# TODO: Support multiple NTRIP casters per station (gnssrefl's stream2snr
+# already supports multiple casters in stream2snr.json; read an optional
+# ntrip.caster from the station entry instead of assuming this single CASTER).
 CASTER = 'ntrip.data.gnss.ga.gov.au'
 
 #: Every band the four constellations carry, in gnssrefl's own numbering, which
