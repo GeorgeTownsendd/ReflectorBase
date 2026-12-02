@@ -17,7 +17,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.request import Request, urlopen
+from urllib.request import Request
+
+from . import open_url
 
 HERE = Path(__file__).resolve().parent
 SITES_URL = 'https://psmsl.org/data/gnssir/data/sites.json'
@@ -50,7 +52,7 @@ TAGS = re.compile(r'<[^>]+>')
 def read_sites(source: str) -> dict[str, dict[str, Any]]:
     """The PSMSL site table, from its URL or from a saved copy of it."""
     if '://' in source:
-        with urlopen(source, timeout=60) as stream:
+        with open_url(source, timeout=60) as stream:
             text = stream.read().decode('utf-8')
     else:
         text = Path(source).read_text(encoding='utf-8')
@@ -69,7 +71,7 @@ def read_sourcetable(source: str) -> dict[str, dict[str, str]]:
     if '://' in source:
         request = Request(source, headers={'Ntrip-Version': 'Ntrip/2.0',
                                            'User-Agent': 'NTRIP ReflectorBase'})
-        with urlopen(request, timeout=60) as stream:
+        with open_url(request, timeout=60) as stream:
             text = stream.read().decode('utf-8', 'replace')
     else:
         text = Path(source).read_text(encoding='utf-8')
@@ -98,7 +100,7 @@ def read_reflector_height(source: str) -> float | None:
     """
     if '://' in source:
         request = Request(source, headers={'User-Agent': 'ReflectorBase station list'})
-        with urlopen(request, timeout=60) as stream:
+        with open_url(request, timeout=60) as stream:
             text = stream.read().decode('utf-8', 'replace')
     else:
         text = Path(source).read_text(encoding='utf-8')

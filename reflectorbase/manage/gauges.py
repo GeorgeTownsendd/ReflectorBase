@@ -21,6 +21,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from . import open_url
+
 SERVICE = 'https://www.ioc-sealevelmonitoring.org/service.php'
 #: The farthest a gauge may be from its station and still be matched to it.
 MATCH_KM = 5.0
@@ -36,7 +38,7 @@ def fetch_json(query: dict[str, str]) -> Any:
     """One request to the facility's service, decoded."""
     request = urllib.request.Request(
         f'{SERVICE}?{urllib.parse.urlencode(query)}', headers={'User-Agent': 'curl'})
-    with urllib.request.urlopen(request, timeout=TIMEOUT_SEC) as response:
+    with open_url(request, timeout=TIMEOUT_SEC) as response:
         return json.loads(response.read().decode('utf-8'))
 
 
@@ -133,7 +135,7 @@ class NOAA:
     @staticmethod
     def _get_json(url: str) -> Any:
         request = urllib.request.Request(url, headers={'User-Agent': 'reflectorbase'})
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SEC) as response:
+        with open_url(request, timeout=TIMEOUT_SEC) as response:
             return json.loads(response.read().decode('utf-8'))
 
     def listing(self, directory: Path) -> list[dict[str, Any]]:

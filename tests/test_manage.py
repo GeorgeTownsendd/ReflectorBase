@@ -5,7 +5,11 @@ from __future__ import annotations
 import gzip
 import json
 from datetime import datetime, timezone
+import urllib.error
 
+import pytest
+
+from reflectorbase import manage
 from reflectorbase.manage import download, gauges, live
 
 
@@ -66,3 +70,36 @@ def test_compress_snr_gzips_in_place(tmp_path):
     assert gz == tmp_path / 'ptld0010.24.snr66.gz'
     assert not raw.exists()
     assert gzip.decompress(gz.read_bytes()).decode().startswith('1 10.0 180.0')
+
+
+def test_open_url_retries_urlerror_and_passes_ssl_context(monkeypatch):
+    seen_contexts = []
+    attempts = 0
+
+    def fake_urlopen(req, timeout=60, context=None):
+        nonlocal attempts
+        attempts += 1
+        seen_contexts.append(context)
+        if attempts == 1:
+            raise urllib.error.URLError('transient drop')
+        return 'ok'
+
+    monkeypatch.setattr(manage.urllib.request, 'urlopen', fake_urlopen)
+    monkeypatch.setattr(manage.time, 'sleep', lambda _: None)
+    assert manage.open_url('https://example.org', retries=2) == 'ok'
+    assert attempts == 2 and all(ctx is not None for ctx in seen_contexts)
+
+
+def test_open_url_does_not_retry_http_errors(monkeypatch):
+    attempts = 0
+
+    def fake_urlopen(req, timeout=60, context=None):
+        nonlocal attempts
+        attempts += 1
+        raise urllib.error.HTTPError(req, 404, 'Not Found', {}, None)
+
+    monkeypatch.setattr(manage.urllib.request, 'urlopen', fake_urlopen)
+    monkeypatch.setattr(manage.time, 'sleep', lambda _: None)
+    with pytest.raises(urllib.error.HTTPError):
+        manage.open_url('https://example.org/missing', retries=3)
+    assert attempts == 1

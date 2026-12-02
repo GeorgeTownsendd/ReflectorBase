@@ -26,12 +26,11 @@ import sys
 import tempfile
 import threading
 import time
-import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from . import bootstrap, live
+from . import bootstrap, live, open_url
 
 
 #: The most days one job may cover; each day is a download.
@@ -266,7 +265,7 @@ def fetch_noaa_cors(station: str, year: int, doy: int, refl_code: Path, *,
             name = f'{sta}{doy:03d}0.{ext}'
             url = f'{NOAA_CORS}/{year}/{doy:03d}/{sta}/{name}'
             try:
-                with urllib.request.urlopen(url, timeout=60) as resp:
+                with open_url(url, timeout=60) as resp:
                     raw = work / name[:-3]
                     with gzip.GzipFile(fileobj=resp) as src, raw.open('wb') as dst:
                         shutil.copyfileobj(src, dst)
