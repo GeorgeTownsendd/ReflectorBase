@@ -1,0 +1,12 @@
+{
+  "name": "invsnr_rt",
+  "title": "gnssrefl invsnr_rt",
+  "version": "1.0.0",
+  "contract": 2,
+  "bootstrap_days": 7,
+  "history_hours": 0,
+  "run": [
+    "{python}",
+    "{engine}/estimator/engine.py"
+  ]
+}

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import os
 import signal
 import sys
 import threading
@@ -13,6 +14,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 
 from .. import engines, workspace
 from ..manage import download, services
@@ -236,29 +242,81 @@ class Shutdown:
         self.application.live.stop_all()
 
 
+class ServerLock:
+    """Exclusive lock on a workspace's data folder so two servers cannot share it."""
+
+    def __init__(self, path: Path, label: str = '') -> None:
+        self.path = Path(path)
+        self.label = label
+        self._fh: Any = None
+
+    def acquire(self) -> 'ServerLock':
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fh = open(self.path, 'a+', encoding='utf-8')
+        try:
+            if fcntl is not None:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            fh.seek(0)
+            holder = fh.read().strip()
+            fh.close()
+            who = f' ({holder})' if holder else ''
+            raise RuntimeError(f'ReflectorBase is already running on {self.path.parent}{who}') from None
+        except Exception:
+            fh.close()
+            raise
+        fh.seek(0)
+        fh.truncate()
+        info = f'PID {os.getpid()}' + (f' {self.label}' if self.label else '')
+        fh.write(f'{info}\n')
+        fh.flush()
+        self._fh = fh
+        return self
+
+    def release(self) -> None:
+        if self._fh is not None:
+            try:
+                if fcntl is not None:
+                    fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
+            finally:
+                self._fh.close()
+                self._fh = None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog='reflectorbase serve', description=__doc__)
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=8001)
     args = parser.parse_args(argv)
 
-    download.use_environment(workspace.root() / 'data' / 'refl_code')
-    server = make_server(args.host, args.port)
-    engine = engines.current()
-    print(f'ReflectorBase on http://{args.host}:{args.port}/  engine: {engine.title} {engine.version}  '
-          f'working folder: {workspace.root()}', flush=True)
-    application = server.RequestHandlerClass.application
-    threading.Thread(target=application.live.warm_forever, daemon=True).start()
-    # the stations streaming when the server last stopped stream again
-    threading.Thread(target=application.live.keep_alive, daemon=True).start()
-    stop = Shutdown(application)
-    signal.signal(signal.SIGTERM, stop.ask)
+    root = workspace.root()
+    lock = ServerLock(root / 'data' / '.reflectorbase.lock', f'http://{args.host}:{args.port}/')
     try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print()
+        lock.acquire()
+    except RuntimeError as error:
+        print(f'reflectorbase serve: {error}', file=sys.stderr)
+        return 1
+
+    try:
+        download.use_environment(root / 'data' / 'refl_code')
+        server = make_server(args.host, args.port)
+        engine = engines.current()
+        print(f'ReflectorBase on http://{args.host}:{args.port}/  engine: {engine.title} {engine.version}  '
+              f'working folder: {root}', flush=True)
+        application = server.RequestHandlerClass.application
+        threading.Thread(target=application.live.warm_forever, daemon=True).start()
+        # the stations streaming when the server last stopped stream again
+        threading.Thread(target=application.live.keep_alive, daemon=True).start()
+        stop = Shutdown(application)
+        signal.signal(signal.SIGTERM, stop.ask)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print()
+        finally:
+            stop.run()
     finally:
-        stop.run()
+        lock.release()
     return 0
 
 

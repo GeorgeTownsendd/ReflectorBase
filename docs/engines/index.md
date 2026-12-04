@@ -26,11 +26,11 @@ Three engines exist today.
 
 | engine | product | what it is |
 | --- | --- | --- |
-| [waterlevel-demo](waterlevel-demo.md) | water level | provided as a demo engine |
-| [soilmoisture-demo](soilmoisture-demo.md) | soil moisture | provided as a demo engine |
+| [invsnr_rt](invsnr_rt.md) | water level | thin adapter for `gnssrefl.invsnr_rt` in `reflectorbase/engines/` |
+| [soilmoisture-demo](soilmoisture-demo.md) | soil moisture | demo engine in `reflectorbase/engines/` |
 | ReflectorGraph | water level | in development, not yet public |
 
-`waterlevel-demo` refits the last few hours of SNR at every publish and has no
-viewer of its own. `soilmoisture-demo` keeps a year of arcs and brings the
+`invsnr_rt` wraps `gnssrefl.invsnr_rt` as a ReflectorBase engine and uses the
+default viewer. `soilmoisture-demo` keeps a year of arcs and brings the
 viewer that draws them. ReflectorGraph keeps its own state between publishes and
 adds panels of its own below the default viewer.

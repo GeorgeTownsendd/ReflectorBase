@@ -12,13 +12,13 @@ An engine is a folder under `engines/` in the working folder (see
 
 ```json
 {
-  "name": "waterlevel-demo",
-  "title": "waterlevel-demo",
-  "version": "0.2.0",
-  "contract": 3,
+  "name": "invsnr_rt",
+  "title": "gnssrefl invsnr_rt",
+  "version": "1.0.0",
+  "contract": 2,
   "product": "water_level",
-  "bootstrap_days": 0,
-  "history_hours": 33,
+  "bootstrap_days": 7,
+  "history_hours": 0,
   "run": ["{python}", "{engine}/estimator/engine.py"]
 }
 ```
@@ -55,9 +55,9 @@ below.
 ## Choosing the engine
 
 An instance runs one engine: the one named by the `REFLECTORBASE_ENGINE`
-environment variable, or `waterlevel-demo` if it is not set. The demo engines,
-`waterlevel-demo` and `soilmoisture-demo`, come inside the ReflectorBase
-package, each in a folder of its name under `reflectorbase/demo_engines/`; a
+environment variable, or `invsnr_rt` if it is not set. The packaged engines,
+`invsnr_rt` and `soilmoisture-demo`, live inside the ReflectorBase
+package under `reflectorbase/engines/`; a
 folder of the same name under `engines/` is used instead when there is one.
 
 ## The product

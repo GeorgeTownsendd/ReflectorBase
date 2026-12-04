@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'reflectorbase' / 'demo_engines'
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'reflectorbase' / 'engines'
                        / 'soilmoisture-demo' / 'estimator'))
 
 import engine as soil  # noqa: E402

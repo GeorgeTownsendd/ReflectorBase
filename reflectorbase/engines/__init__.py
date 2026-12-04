@@ -9,16 +9,16 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from . import workspace
+from .. import workspace
 
-DEFAULT = 'waterlevel-demo'
+DEFAULT = 'invsnr_rt'
 #: The product an engine estimates when its ``engine.json`` names none, and the one the default viewer presents.
 WATER_LEVEL = 'water_level'
-#: The demo engines as they ship inside this package, each in a folder of its name under ``demo_engines/``; a
-#: folder of the same name under the working folder's ``engines/`` replaces one.
+#: The engines packaged inside ReflectorBase, each in a folder of its name under ``reflectorbase/engines/``;
+#: a folder of the same name under the working folder's ``engines/`` replaces one.
 PACKAGED = {folder.name: folder
-            for folder in sorted((Path(__file__).resolve().parent / 'demo_engines').iterdir())
-            if (folder / 'engine.json').is_file()}
+            for folder in sorted(Path(__file__).resolve().parent.iterdir())
+            if folder.is_dir() and (folder / 'engine.json').is_file()}
 
 
 @dataclass(frozen=True)
@@ -79,4 +79,4 @@ def current() -> Engine:
 
 def stations_file(product: str) -> Path:
     """The list of stations an engine of ``product`` can follow."""
-    return Path(__file__).resolve().parent / 'stations' / f'{product}.json'
+    return Path(__file__).resolve().parent.parent / 'stations' / f'{product}.json'

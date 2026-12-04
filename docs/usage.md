@@ -79,11 +79,10 @@ Keep the file readable only by you (`chmod 600`).
 *start streaming*. If the login is missing, the page says so.
 
 The first time a station starts, ReflectorBase writes its gnssrefl station files
-under `data/refl_code/input/<station>/`. The `waterlevel-demo` engine reads the
-`invsnr` input file among them, which uses every azimuth at first. At most sites
-some directions look over land, so edit its `azilims` to the azimuths that look
-over water; [waterlevel-demo](engines/waterlevel-demo.md#the-invsnr-input-file)
-explains each setting.
+under `data/refl_code/input/<station>/`. The default `invsnr_rt` engine reads
+the `invsnr` input file among them (or automatically discovers water-facing
+azimuth and elevation limits when `azilims` is still `[0, 360]`); see
+[invsnr_rt](engines/invsnr_rt.md).
 
 ## Stations
 

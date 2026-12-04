@@ -26,16 +26,16 @@ ReflectorBase does not run any geophysical estimation itself. It manages the str
 
 That split lets you swap or build new estimators without reimplementing NTRIP streaming, archive replay, or a dashboard: place an engine folder in `engines/<name>` inside your working folder and start the server with `REFLECTORBASE_ENGINE=<name>`.
 
-## Included demo engines
+## Included engines
 
-Two small, readable demo engines ship with ReflectorBase:
+Two engines ship with ReflectorBase under `reflectorbase/engines/`:
 
 | Engine | Product | Method | Viewer |
 | --- | --- | --- | --- |
-| `waterlevel-demo` *(default)* | Water level | Rolling 9-hour inverse SNR spline fit published every 5 minutes (nowcast + 1-hour lagged estimate) | Built-in default viewer: water level beside the nearest IOC tide gauge, arcs, satellite tracks, and first Fresnel zones |
+| `invsnr_rt` *(default)* | Water level | Thin adapter for `gnssrefl.invsnr_rt` (real-time Kalman filter water level with automatic azimuth/elevation masking) | Built-in default viewer: water level beside the nearest IOC tide gauge, arcs, satellite tracks, and first Fresnel zones |
 | `soilmoisture-demo` | Soil moisture | GPS L2C phase shifts over a 1-year archive bootstrap | Custom viewer bundled with the engine |
 
-Both demos are reference implementations for the engine contract rather than production analysis tools; for offline scientific analysis, use [gnssrefl](https://github.com/kristinemlarson/gnssrefl) directly.
+For offline scientific analysis, use [gnssrefl](https://github.com/kristinemlarson/gnssrefl) directly.
 
 ## Quick start
 
@@ -69,9 +69,9 @@ Restrict permissions on the file (`chmod 600 ~/reflectorbase/data/refl_code/inpu
 reflectorbase serve
 ```
 
-Open <http://127.0.0.1:8001/>, choose a station on the map, and click **start streaming**. On first start, ReflectorBase writes a default gnssrefl `invsnr` config at `~/reflectorbase/data/refl_code/input/<station>/inv/<station>.inv.json` covering all azimuths (`0–360°`); edit `azilims` to the azimuths facing water for usable results.
+Open <http://127.0.0.1:8001/>, choose a station on the map, and click **start streaming**. `invsnr_rt` reads the station's `invsnr` config at `~/reflectorbase/data/refl_code/input/<station>/invsnr/<station>.inv.json`, or automatically discovers the water-facing mask when no azimuth limits are configured.
 
-**Soil moisture** (Mitchell, QLD — `mchl`):
+**Soil moisture** (Mitchell, QLD, `mchl`):
 
 ```bash
 REFLECTORBASE_ENGINE=soilmoisture-demo reflectorbase serve
@@ -93,10 +93,10 @@ ReflectorBase is the foundation of a small set of GNSS-IR tools built around the
 
 Full documentation is hosted at <https://reflectorbase.readthedocs.io>:
 
-- [Architecture](https://reflectorbase.readthedocs.io/en/latest/architecture.html) — the three-layer design and run-directory interface
-- [Usage](https://reflectorbase.readthedocs.io/en/latest/usage.html) — working folders, station lists, and configuration
-- [Engines](https://reflectorbase.readthedocs.io/en/latest/engines/index.html) — engine folder layout, estimator contract, and custom viewers
-- Demo walkthroughs for [waterlevel-demo](https://reflectorbase.readthedocs.io/en/latest/engines/waterlevel-demo.html) and [soilmoisture-demo](https://reflectorbase.readthedocs.io/en/latest/engines/soilmoisture-demo.html)
+- [Architecture](https://reflectorbase.readthedocs.io/en/latest/architecture.html): the three-layer design and run-directory interface
+- [Usage](https://reflectorbase.readthedocs.io/en/latest/usage.html): working folders, station lists, and configuration
+- [Engines](https://reflectorbase.readthedocs.io/en/latest/engines/index.html): engine folder layout, estimator contract, and custom viewers
+- Engine walkthroughs for [invsnr_rt](https://reflectorbase.readthedocs.io/en/latest/engines/invsnr_rt.html) and [soilmoisture-demo](https://reflectorbase.readthedocs.io/en/latest/engines/soilmoisture-demo.html)
 
 ## Acknowledgements
 

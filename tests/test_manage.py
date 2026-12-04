@@ -103,3 +103,24 @@ def test_open_url_does_not_retry_http_errors(monkeypatch):
     with pytest.raises(urllib.error.HTTPError):
         manage.open_url('https://example.org/missing', retries=3)
     assert attempts == 1
+
+
+def test_server_lock_blocks_second_serve_on_same_workspace(tmp_path, monkeypatch, capsys):
+    from reflectorbase import workspace
+    from reflectorbase.viewer import server
+
+    monkeypatch.setattr(workspace, 'root', lambda: tmp_path)
+    first = server.ServerLock(tmp_path / 'data' / '.reflectorbase.lock', 'http://127.0.0.1:8001/')
+    first.acquire()
+    try:
+        rc = server.main(['--port', '8002'])
+        assert rc == 1
+        err = capsys.readouterr().err
+        assert 'already running' in err
+        assert '8001' in err
+    finally:
+        first.release()
+
+    second = server.ServerLock(tmp_path / 'data' / '.reflectorbase.lock', 'http://127.0.0.1:8002/')
+    second.acquire()
+    second.release()
