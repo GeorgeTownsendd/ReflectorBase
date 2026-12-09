@@ -1,7 +1,7 @@
-# Built-in engine: invsnr_rt
+# Built-in engine: gnssrefl-invsnr-rt
 
-`invsnr_rt` is the default water-level engine packaged under
-`reflectorbase/engines/invsnr_rt/`. It is a thin adapter around
+`gnssrefl-invsnr-rt` is the default water-level engine packaged under
+`reflectorbase/engines/gnssrefl-invsnr-rt/`. It is a thin adapter around
 `gnssrefl.invsnr_rt` (Strandberg et al., 2019) and `gnssrefl.auto_mask`.
 
 ## How it works
@@ -20,7 +20,7 @@ and writes ReflectorBase's run-directory outputs (`tide_estimates.jsonl`,
 
 ## Station configuration
 
-`invsnr_rt` reads the station's `invsnr` input file at
+`gnssrefl-invsnr-rt` reads the station's `invsnr` input file at
 `$REFL_CODE/input/<station>/invsnr/<station>.inv.json` (with legacy fallbacks
 via `gnssrefl.utils.FileManagement.find_invsnr_json()`). When no file exists or
 `azilims` is still the unconfigured `[0, 360]` default, `AutoMaskController`

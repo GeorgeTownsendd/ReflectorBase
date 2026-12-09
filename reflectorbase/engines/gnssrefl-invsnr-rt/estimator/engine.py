@@ -31,10 +31,10 @@ try:
     from gnssrefl.utils import circular_distance_deg
 except ImportError as exc:
     raise SystemExit(
-        f'invsnr_rt engine requires a gnssrefl version with invsnr_rt and auto_mask: {exc}'
+        f'gnssrefl-invsnr-rt engine requires a gnssrefl version with invsnr_rt and auto_mask: {exc}'
     ) from None
 
-NAME = 'invsnr_rt'
+NAME = 'gnssrefl-invsnr-rt'
 VERSION = '1.0.0'
 OUTPUT_INTERVAL_SEC = 120.0
 LAG_SEC = 7200.0

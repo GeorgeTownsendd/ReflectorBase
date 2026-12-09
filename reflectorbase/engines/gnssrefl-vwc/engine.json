@@ -1,0 +1,11 @@
+{
+  "name": "gnssrefl-vwc",
+  "title": "gnssrefl vwc",
+  "version": "1.0.0",
+  "contract": 3,
+  "product": "soil_moisture",
+  "batch": true,
+  "bootstrap_days": 365,
+  "history_hours": 0,
+  "run": ["{python}", "{engine}/estimator/engine.py"]
+}

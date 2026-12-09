@@ -79,10 +79,10 @@ Keep the file readable only by you (`chmod 600`).
 *start streaming*. If the login is missing, the page says so.
 
 The first time a station starts, ReflectorBase writes its gnssrefl station files
-under `data/refl_code/input/<station>/`. The default `invsnr_rt` engine reads
+under `data/refl_code/input/<station>/`. The default `gnssrefl-invsnr-rt` engine reads
 the `invsnr` input file among them (or automatically discovers water-facing
 azimuth and elevation limits when `azilims` is still `[0, 360]`); see
-[invsnr_rt](engines/invsnr_rt.md).
+[gnssrefl-invsnr-rt](engines/gnssrefl-invsnr-rt.md).
 
 ## Stations
 

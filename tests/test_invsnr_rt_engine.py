@@ -49,7 +49,7 @@ def _synthetic_stream_lines(t0: float, duration_sec: float, dt: float = 30.0) ->
 
 def test_invsnr_rt_adapter_runs_and_resumes(tmp_path, monkeypatch):
     monkeypatch.setenv('REFLECTORBASE_HOME', str(tmp_path))
-    monkeypatch.setenv('REFLECTORBASE_ENGINE', 'invsnr_rt')
+    monkeypatch.setenv('REFLECTORBASE_ENGINE', 'gnssrefl-invsnr-rt')
     engines.current.cache_clear()
     eng = engines.current()
     engines.current.cache_clear()
@@ -85,7 +85,7 @@ def test_invsnr_rt_adapter_runs_and_resumes(tmp_path, monkeypatch):
     assert done2.returncode == 0
 
     meta = json.loads((run_dir / 'run_metadata.json').read_text())
-    assert meta['engine']['name'] == 'invsnr_rt'
+    assert meta['engine']['name'] == 'gnssrefl-invsnr-rt'
     assert meta['finished_at_utc'] is not None
 
     records = [json.loads(ln) for ln in (run_dir / 'tide_estimates.jsonl').read_text().splitlines() if ln.strip()]

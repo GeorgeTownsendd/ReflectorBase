@@ -12,7 +12,7 @@ An engine is a folder under `engines/` in the working folder (see
 
 ```json
 {
-  "name": "invsnr_rt",
+  "name": "gnssrefl-invsnr-rt",
   "title": "gnssrefl invsnr_rt",
   "version": "1.0.0",
   "contract": 2,
@@ -31,6 +31,7 @@ An engine is a folder under `engines/` in the working folder (see
 | `product` | what the engine estimates: `water_level` or `soil_moisture`; `water_level` if it is not given |
 | `bootstrap_days` | days of archive the engine must be fed before it can follow a station live, which the live page offers as the bootstrap length; 0 if it needs none |
 | `history_hours` | hours of rows before its cursor that the engine wants fed again when it starts; 0 if it keeps all the state it needs |
+| `batch` | optional; `true` if the engine publishes only once its rows have ended, with the whole period in hand, so its estimates are not causal |
 | `run` | the start of the command that runs the engine on one station |
 
 In the command, `{python}` is the Python that runs ReflectorBase and `{engine}`
@@ -55,8 +56,8 @@ below.
 ## Choosing the engine
 
 An instance runs one engine: the one named by the `REFLECTORBASE_ENGINE`
-environment variable, or `invsnr_rt` if it is not set. The packaged engines,
-`invsnr_rt` and `soilmoisture-demo`, live inside the ReflectorBase
+environment variable, or `gnssrefl-invsnr-rt` if it is not set. The packaged engines,
+`gnssrefl-invsnr-rt` and `soilmoisture-demo`, live inside the ReflectorBase
 package under `reflectorbase/engines/`; a
 folder of the same name under `engines/` is used instead when there is one.
 

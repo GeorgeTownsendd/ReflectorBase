@@ -22,6 +22,6 @@ engines/index
 engines/folder
 engines/estimator
 engines/viewer
-engines/invsnr_rt
+engines/gnssrefl-invsnr-rt
 engines/soilmoisture-demo
 ```

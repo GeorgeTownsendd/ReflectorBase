@@ -20,7 +20,7 @@ a viewer of its own. It shows:
 - for any band, its latest pass as detrended SNR and its last ten arcs.
 
 [What the default viewer reads](estimator.md#what-the-default-viewer-reads)
-lists the files and fields. `invsnr_rt` has no viewer of its own and uses
+lists the files and fields. `gnssrefl-invsnr-rt` has no viewer of its own and uses
 the default one.
 
 ## An engine's own viewer

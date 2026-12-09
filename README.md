@@ -28,12 +28,14 @@ That split lets you swap or build new estimators without reimplementing NTRIP st
 
 ## Included engines
 
-Two engines ship with ReflectorBase under `reflectorbase/engines/`:
+Four engines ship with ReflectorBase under `reflectorbase/engines/`:
 
 | Engine | Product | Method | Viewer |
 | --- | --- | --- | --- |
-| `invsnr_rt` *(default)* | Water level | Thin adapter for `gnssrefl.invsnr_rt` (real-time Kalman filter water level with automatic azimuth/elevation masking) | Built-in default viewer: water level beside the nearest IOC tide gauge, arcs, satellite tracks, and first Fresnel zones |
+| `gnssrefl-invsnr-rt` *(default)* | Water level | Thin adapter for `gnssrefl.invsnr_rt` (real-time Kalman filter water level with automatic azimuth/elevation masking) | Built-in default viewer: water level beside the nearest IOC tide gauge, arcs, satellite tracks, and first Fresnel zones |
 | `soilmoisture-demo` | Soil moisture | GPS L2C phase shifts over a 1-year archive bootstrap | Custom viewer bundled with the engine |
+| `gnssrefl-subdaily` | Water level | Batch passthrough to gnssrefl's `auto_mask`, `gnssir` and `subdaily`, run once the rows end; for benchmarks, not live use | None |
+| `gnssrefl-vwc` | Soil moisture | Batch passthrough to gnssrefl's `gnssir`, `vwc_input`, `phase` and `vwc`, run once the rows end; for benchmarks, not live use | None |
 
 For offline scientific analysis, use [gnssrefl](https://github.com/kristinemlarson/gnssrefl) directly.
 
@@ -69,7 +71,7 @@ Restrict permissions on the file (`chmod 600 ~/reflectorbase/data/refl_code/inpu
 reflectorbase serve
 ```
 
-Open <http://127.0.0.1:8001/>, choose a station on the map, and click **start streaming**. `invsnr_rt` reads the station's `invsnr` config at `~/reflectorbase/data/refl_code/input/<station>/invsnr/<station>.inv.json`, or automatically discovers the water-facing mask when no azimuth limits are configured.
+Open <http://127.0.0.1:8001/>, choose a station on the map, and click **start streaming**. `gnssrefl-invsnr-rt` reads the station's `invsnr` config at `~/reflectorbase/data/refl_code/input/<station>/invsnr/<station>.inv.json`, or automatically discovers the water-facing mask when no azimuth limits are configured.
 
 **Soil moisture** (Mitchell, QLD, `mchl`):
 
@@ -96,7 +98,7 @@ Full documentation is hosted at <https://reflectorbase.readthedocs.io>:
 - [Architecture](https://reflectorbase.readthedocs.io/en/latest/architecture.html): the three-layer design and run-directory interface
 - [Usage](https://reflectorbase.readthedocs.io/en/latest/usage.html): working folders, station lists, and configuration
 - [Engines](https://reflectorbase.readthedocs.io/en/latest/engines/index.html): engine folder layout, estimator contract, and custom viewers
-- Engine walkthroughs for [invsnr_rt](https://reflectorbase.readthedocs.io/en/latest/engines/invsnr_rt.html) and [soilmoisture-demo](https://reflectorbase.readthedocs.io/en/latest/engines/soilmoisture-demo.html)
+- Engine walkthroughs for [gnssrefl-invsnr-rt](https://reflectorbase.readthedocs.io/en/latest/engines/gnssrefl-invsnr-rt.html) and [soilmoisture-demo](https://reflectorbase.readthedocs.io/en/latest/engines/soilmoisture-demo.html)
 
 ## Acknowledgements
 

@@ -50,7 +50,7 @@ Three engines exist today.
 
 | engine | product | estimator | viewer | where |
 | --- | --- | --- | --- | --- |
-| [invsnr_rt](engines/invsnr_rt.md) | water level | thin adapter for `gnssrefl.invsnr_rt` (Kalman filter with auto-masking) | none, it uses the default viewer | packaged in `reflectorbase/engines/` |
+| [gnssrefl-invsnr-rt](engines/gnssrefl-invsnr-rt.md) | water level | thin adapter for `gnssrefl.invsnr_rt` (Kalman filter with auto-masking) | none, it uses the default viewer | packaged in `reflectorbase/engines/` |
 | [soilmoisture-demo](engines/soilmoisture-demo.md) | soil moisture | the phase of every GPS L2C arc against a year of its track | its own | packaged in `reflectorbase/engines/` |
 | ReflectorGraph | water level | a real-time estimator that keeps its own state between publishes | its own panels below the default viewer | in development, not yet public |
 

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .. import workspace
 
-DEFAULT = 'invsnr_rt'
+DEFAULT = 'gnssrefl-invsnr-rt'
 #: The product an engine estimates when its ``engine.json`` names none, and the one the default viewer presents.
 WATER_LEVEL = 'water_level'
 #: The engines packaged inside ReflectorBase, each in a folder of its name under ``reflectorbase/engines/``;
