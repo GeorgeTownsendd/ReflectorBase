@@ -1,7 +1,7 @@
 {
   "name": "gnssrefl-vwc",
   "title": "gnssrefl vwc",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "contract": 3,
   "product": "soil_moisture",
   "batch": true,

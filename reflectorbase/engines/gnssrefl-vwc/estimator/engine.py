@@ -18,8 +18,8 @@ from typing import Any
 
 from reflectorbase.engines import gnssrefl_batch as batch
 
-#: gnssrefl signal codes estimated from: GPS L1, L2C, L5 and Galileo E1, E5a, E6, E5b, E5.
-SIGNALS = (1, 20, 5, 201, 205, 206, 207, 208)
+#: gnssrefl signal codes estimated from: GPS L1, L2C, L5, GLONASS L1, L2 and Galileo E1, E5a, E6, E5b, E5.
+SIGNALS = (1, 20, 5, 101, 102, 201, 205, 206, 207, 208)
 #: Processes gnssrefl spawns for its per-day steps.
 PAR = 4
 
