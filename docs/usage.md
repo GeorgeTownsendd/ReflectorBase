@@ -5,18 +5,11 @@
 <!--
 Maintainer note, not shown on the rendered page.
 
-ReflectorBase installs gnssrefl from the branch `reflectorbase-dev` of
-https://github.com/GeorgeTownsendd/gnssrefl, pinned by commit in pyproject.toml.
-That branch is upstream gnssrefl plus:
-  1. stream2snr (pull request 454 on kristinemlarson/gnssrefl);
-  2. invsnr looking for its input file where invsnr_input writes it;
-  3. invsnr_input accepting an azimuth range that runs through north.
-
-ReflectorBase needs only the first; it writes the invsnr input file itself.
+ReflectorBase installs gnssrefl from a commit pinned in pyproject.toml.
 
 When stream2snr is in a gnssrefl release:
   - replace the pin in pyproject.toml with that gnssrefl release;
-  - remove the sentence below about installing gnssrefl from a branch;
+  - remove the sentence below about installing gnssrefl from a commit;
   - link the stream2snr page of gnssrefl's own documentation where this page
     mentions the streams file;
   - ReflectorBase can then be published on PyPI, which does not accept a
@@ -31,8 +24,7 @@ ReflectorBase needs Python 3.11 or later.
     source venv/bin/activate
     pip install -e .
 
-This also installs gnssrefl, from a branch that has `stream2snr` and two fixes
-that are not yet in a gnssrefl release.
+This also installs gnssrefl, from a commit that is not yet in a gnssrefl release.
 
 ## Starting the server
 
