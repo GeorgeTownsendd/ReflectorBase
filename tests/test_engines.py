@@ -2,7 +2,7 @@
 
 import json
 
-from reflectorbase import engines
+from reflectorbase import engines, products
 
 
 def test_the_packaged_engines_are_discovered(monkeypatch, tmp_path):
@@ -26,7 +26,7 @@ def test_the_packaged_engines_are_discovered(monkeypatch, tmp_path):
 
 def test_every_product_has_its_stations():
     for product in ('water_level', 'soil_moisture'):
-        stations = json.loads(engines.stations_file(product).read_text())['stations']
+        stations = json.loads(products.get(product).stations.read_text())['stations']
         assert stations and all(one['ntrip']['mountpoint'] == one['igs'] + '0' for one in stations)
 
 

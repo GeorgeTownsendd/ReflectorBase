@@ -632,7 +632,7 @@ def last_published(run) -> tuple[float, float] | None:
 
 
 def health(refl_code: Path, station: str, run, session: dict[str, Any] | None,
-           water_level: bool = True) -> dict[str, Any]:
+           default_viewer: bool = True) -> dict[str, Any]:
     """Everything the live page shows about one station."""
     now = now_utc()
     stream = stream_health(Path(refl_code), station, now)
@@ -653,7 +653,7 @@ def health(refl_code: Path, station: str, run, session: dict[str, Any] | None,
         'stream': stream,
         'run': described,
         'session': supervised,
-        'notes': diagnose(stream, described, supervised, publishes=water_level),
+        'notes': diagnose(stream, described, supervised, publishes=default_viewer),
         'fresnel': fresnel.panel(
             Path(refl_code), station, None if run is None else run.path, records,
             stream['satellites'], now,

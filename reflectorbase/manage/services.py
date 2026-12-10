@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from .. import engines
+from .. import products
 from ..viewer import evidence, rundir
 from . import download, gauges, live
 
@@ -25,11 +25,12 @@ class LiveService:
     ARCHIVE_LAG_DAYS = 1
 
     def __init__(self, workspace: Path, stations: dict[str, dict[str, Any]],
-                 product: str = engines.WATER_LEVEL) -> None:
+                 product: str = products.DEFAULT) -> None:
         self.workspace = workspace
-        #: What the instance's engine estimates; only a water level is compared with a tide gauge.
+        #: What the instance's engine estimates.
         self.product = product
-        self.water_level = product == engines.WATER_LEVEL
+        #: Whether the default viewer presents it, beside a tide gauge that is then kept up to date.
+        self.default_viewer = products.get(product).default_viewer
         self.refl_code = workspace / 'data' / 'refl_code'
         self.runs_root = workspace / 'data' / 'runs'
         self.stations = stations
@@ -85,7 +86,7 @@ class LiveService:
             self.runs[station] = run
         else:
             run.follow()
-        if self.water_level:
+        if self.default_viewer:
             self.gauges.ensure(self.stations[station], self._gauge_since())
             run.set_gauge(self.gauges.path(station))
         return run
@@ -160,8 +161,8 @@ class LiveService:
                 session = {'state': 'failed', 'station': station,
                            'message': job.get('message') or job['state'], 'job': job}
         snapshot = evidence.health(self.refl_code, station, self._run(station), session,
-                                   water_level=self.water_level)
-        snapshot['gauge'] = self.gauges.status(station) if self.water_level else {'state': 'none'}
+                                   default_viewer=self.default_viewer)
+        snapshot['gauge'] = self.gauges.status(station) if self.default_viewer else {'state': 'none'}
         snapshot['reference'] = self.reference_source(station)
         snapshot['checkpoint_available'] = (
             session.get('state') in self.sessions.BUSY
@@ -344,7 +345,7 @@ class LiveService:
 
     def _ensure_station_config(self, station: dict[str, Any]) -> None:
         live.ensure_station_files(self.refl_code, station['code'], station.get('lat'), station.get('lon'),
-                                  invsnr=self.water_level)
+                                  invsnr=products.get(self.product).invsnr)
 
     def _newest_archive_day(self) -> date:
         """The latest day whose archive file a bootstrap can expect to find."""

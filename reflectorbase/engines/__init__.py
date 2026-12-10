@@ -9,11 +9,9 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from .. import workspace
+from .. import products, workspace
 
 DEFAULT = 'gnssrefl-invsnr-rt'
-#: The product an engine estimates when its ``engine.json`` names none, and the one the default viewer presents.
-WATER_LEVEL = 'water_level'
 #: The engines packaged inside ReflectorBase, each in a folder of its name under ``reflectorbase/engines/``;
 #: a folder of the same name under the working folder's ``engines/`` replaces one.
 PACKAGED = {folder.name: folder
@@ -30,7 +28,7 @@ class Engine:
     history_hours: float
     folder: Path
     run: tuple[str, ...]
-    product: str = WATER_LEVEL
+    product: str = products.DEFAULT
 
     @property
     def viewer(self) -> Path | None:
@@ -60,7 +58,7 @@ class Engine:
     def describe(self) -> dict[str, object]:
         return {'name': self.name, 'title': self.title, 'version': self.version,
                 'bootstrap_days': self.bootstrap_days, 'product': self.product,
-                'viewer': self.viewer is not None}
+                'default_viewer': products.get(self.product).default_viewer, 'viewer': self.viewer is not None}
 
 
 @lru_cache(maxsize=None)
@@ -74,9 +72,4 @@ def current() -> Engine:
     return Engine(str(manifest['name']), str(manifest.get('title') or manifest['name']),
                   str(manifest.get('version') or ''), int(manifest.get('bootstrap_days') or 0),
                   float(manifest.get('history_hours') or 0.0), folder, tuple(manifest['run']),
-                  str(manifest.get('product') or WATER_LEVEL))
-
-
-def stations_file(product: str) -> Path:
-    """The list of stations an engine of ``product`` can follow."""
-    return Path(__file__).resolve().parent.parent / 'stations' / f'{product}.json'
+                  products.get(str(manifest.get('product') or products.DEFAULT)).name)

@@ -2231,8 +2231,8 @@ async function describeEngine() {
     const engine = await getJSON('/api/engine');
     $('engine').textContent = 'Engine: ' + engine.title + ' ' + engine.version;
     state.engineView = Boolean(engine.viewer);
-    // Only water level has the default viewer, which an engine's own viewer is then shown below.
-    state.engineOnly = state.engineView && engine.product !== 'water_level';
+    // An engine's own viewer is shown below the default viewer when its product has one, and alone otherwise.
+    state.engineOnly = state.engineView && !engine.default_viewer;
     document.body.classList.toggle('engine-only', state.engineOnly);
     const days = $('bootstrap-days');
     if (engine.bootstrap_days) {

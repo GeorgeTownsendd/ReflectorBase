@@ -20,7 +20,7 @@ try:
 except ImportError:
     fcntl = None
 
-from .. import engines, workspace
+from .. import engines, products, workspace
 from ..manage import download, services
 
 HERE = Path(__file__).resolve().parent
@@ -51,7 +51,7 @@ class Application:
     def __init__(self) -> None:
         engine = engines.current()
         #: The stations on the map: those an engine of this instance's product can follow.
-        self.stations_file = engines.stations_file(engine.product)
+        self.stations_file = products.get(engine.product).stations
         stations = {item['code']: item for item in
                     json.loads(self.stations_file.read_text())['stations']}
         self.live = services.LiveService(workspace.root(), stations, engine.product)

@@ -8,7 +8,7 @@ import sys
 COMMANDS = {
     'serve': ('reflectorbase.viewer.server', 'serve the viewer and manage the live stations'),
     'stations': ('reflectorbase.manage.stations', 'remake the list of stations on the map'),
-    'score': ('reflectorbase.score', 'score a run directory against a tide gauge'),
+    'score': ('reflectorbase.score', 'score a run directory against a reference series'),
 }
 
 
