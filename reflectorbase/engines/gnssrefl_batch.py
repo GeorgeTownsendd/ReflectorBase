@@ -85,6 +85,10 @@ def collect(station: str, run_dir: Path) -> tuple[Days, Path, list[str]]:
         known = json.loads(path.read_text()) if path.is_file() else {}
         if known.get('lat') is not None and known.get('lon') is not None:
             position = ['-lat', str(known['lat']), '-lon', str(known['lon']), '-height', str(known.get('ht') or 0.0)]
+    for shared in ('exe', 'orbits'):
+        # gnssir's parallel workers stall when the folder ORBITS names does not exist
+        if not (refl_code / shared).exists():
+            (refl_code / shared).mkdir()
     days = Days(refl_code, station)
     for line in sys.stdin:
         try:
