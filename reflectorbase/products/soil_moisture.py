@@ -130,4 +130,10 @@ PRODUCT = Product(
     read_estimates=read_estimates,
     read_reference=read_reference,
     score=score,
+    publishing=(
+        'You may publish any number of estimate timeseries in `soil_moisture_estimates.jsonl` '
+        '(`kind: "soil_moisture_estimate"`). Each output is scored separately. Use `gnssrefl` '
+        'signal codes for per-signal series (e.g. `"20"` for GPS L2C, `"5"` for GPS L5, '
+        '`"205"` for Galileo E5a) and any custom name (e.g. `"combined"`) for fused outputs, '
+        'via `data["signal"]` + `data["vwc"]` or `data["series"] = {"20": ..., "combined": ...}`.'),
 )

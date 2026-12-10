@@ -63,6 +63,8 @@ class Product:
     read_reference: Callable[[Path], Series]
     #: The measures of one series against the reference between two instants.
     score: Callable[[Series, Series, float, float], dict[str, Any]]
+    #: What someone writing an engine of the product is told about publishing, beyond the engine contract.
+    publishing: str = ''
 
     @property
     def stations(self) -> Path:
