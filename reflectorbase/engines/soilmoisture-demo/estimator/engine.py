@@ -410,7 +410,7 @@ class Engine:
             nowcast = {'time': last, 'vwc': round(float(np.clip(curve(last), 0.0, 0.6)), 4),
                        'arcs_last_day': int((times[good] > last - 86400.0).sum())}
             self.record('soil_moisture_estimates', 'soil_moisture_estimate', when, {
-                'vwc': nowcast['vwc'], 'estimate_time': nowcast['time'],
+                'signal': '20', 'vwc': nowcast['vwc'], 'estimate_time': nowcast['time'],
                 'arcs_last_day': nowcast['arcs_last_day'], 'tracks_used': len(used)})
         else:
             self.record('soil_moisture_estimates', 'soil_moisture_estimate_unavailable', when, {

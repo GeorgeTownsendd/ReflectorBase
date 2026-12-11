@@ -26,9 +26,8 @@ class Output(NamedTuple):
     lagged: Series
 
 
-#: Everything a run published, by output name; an engine that names none publishes ``estimate``.
+#: Everything a run published, by output name.
 Estimates = dict[str, Output]
-UNNAMED = 'estimate'
 
 
 class Column(NamedTuple):
@@ -55,6 +54,8 @@ class Product:
     default_viewer: bool
     #: Whether a station is given gnssrefl's ``invsnr`` input file beside its station file.
     invsnr: bool
+    #: The name of the one series an engine publishes, or empty when an engine publishes several and names each.
+    output: str
     #: The record stream its engines publish estimates in.
     stream: str
     #: The measures a results table shows.

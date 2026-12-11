@@ -11,7 +11,7 @@ from typing import Any
 
 import numpy as np
 
-from .base import UNNAMED, Column, Estimates, Output, Product, Series, read_csv, records
+from .base import Column, Estimates, Output, Product, Series, read_csv, records
 
 STREAM = 'soil_moisture_estimates.jsonl'
 HOLE_SEC = 12 * 3600.0
@@ -50,7 +50,9 @@ def read_estimates(run_dir: Path) -> Estimates:
                     take(str(key).strip(), when, entry if isinstance(entry, dict) else {'vwc': entry})
         elif data.get('vwc') is not None or data.get('lagged'):
             tag = next((data[key] for key in ('signal', 'frequency', 'output') if data.get(key) is not None), None)
-            take(UNNAMED if tag is None or not str(tag).strip() else str(tag).strip(), when, data)
+            if tag is None or not str(tag).strip():
+                raise ValueError('a soil moisture estimate names no output: give it a "signal" or an "output"')
+            take(str(tag).strip(), when, data)
     return {name: Output(Series(np.asarray(now[name][0]), np.asarray(now[name][1])),
                          Series(np.asarray(lag[name][0]), np.asarray(lag[name][1])))
             for name in sorted(now, key=_order)}
@@ -123,6 +125,7 @@ PRODUCT = Product(
     baseline='gnssrefl-vwc',
     default_viewer=False,
     invsnr=False,
+    output='',
     stream=STREAM,
     columns=(Column('nowcast ubRMSE', 'nowcast', 'ubrmse', 4), Column('nowcast RMSE', 'nowcast', 'rmse', 4),
              Column('bias', 'nowcast', 'bias', 4), Column('r', 'nowcast', 'corr', 3),
@@ -131,7 +134,7 @@ PRODUCT = Product(
     read_reference=read_reference,
     score=score,
     publishing=(
-        'You may publish any number of estimate timeseries in `soil_moisture_estimates.jsonl` '
+        'Publish any number of estimate timeseries, each under a name, in `soil_moisture_estimates.jsonl` '
         '(`kind: "soil_moisture_estimate"`). Each output is scored separately. Use `gnssrefl` '
         'signal codes for per-signal series (e.g. `"20"` for GPS L2C, `"5"` for GPS L5, '
         '`"205"` for Galileo E5a) and any custom name (e.g. `"combined"`) for fused outputs, '

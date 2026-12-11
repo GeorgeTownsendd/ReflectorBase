@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from . import soil_moisture, water_level
-from .base import UNNAMED, Column, Estimates, Output, Product, Series, iso, parse_utc
+from .base import Column, Estimates, Output, Product, Series, iso, parse_utc
 
 PRODUCTS = {one.name: one for one in (water_level.PRODUCT, soil_moisture.PRODUCT)}
 #: The product of an engine whose ``engine.json`` names none.
