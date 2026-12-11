@@ -28,7 +28,7 @@ class Engine:
     history_hours: float
     folder: Path
     run: tuple[str, ...]
-    product: str = products.DEFAULT
+    product: str
 
     @property
     def viewer(self) -> Path | None:
@@ -61,6 +61,13 @@ class Engine:
                 'default_viewer': products.get(self.product).default_viewer, 'viewer': self.viewer is not None}
 
 
+def _product(manifest: dict[str, object], folder: Path) -> str:
+    """The product an engine's manifest names; every engine names one."""
+    if not manifest.get('product'):
+        raise ValueError(f"{folder / 'engine.json'} names no product; add \"product\": one of {sorted(products.PRODUCTS)}")
+    return str(manifest['product'])
+
+
 @lru_cache(maxsize=None)
 def current() -> Engine:
     """The engine named by ``REFLECTORBASE_ENGINE``, or the demo engine."""
@@ -72,4 +79,4 @@ def current() -> Engine:
     return Engine(str(manifest['name']), str(manifest.get('title') or manifest['name']),
                   str(manifest.get('version') or ''), int(manifest.get('bootstrap_days') or 0),
                   float(manifest.get('history_hours') or 0.0), folder, tuple(manifest['run']),
-                  products.get(str(manifest.get('product') or products.DEFAULT)).name)
+                  products.get(_product(manifest, folder)).name)

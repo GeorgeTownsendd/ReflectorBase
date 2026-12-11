@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from reflectorbase import engines, products
 
 
@@ -55,3 +57,15 @@ def test_batch_rows_become_snr_day_files(tmp_path):
     # a day file made from the rows feeds back as the same rows
     again = list(feed.stream_rows([' '.join(written).encode()], date(2024, 1, 1)))
     assert again[0][2] == rows[1][2]
+
+
+def test_engine_must_name_its_product(tmp_path, monkeypatch):
+    folder = tmp_path / 'engines' / 'bare'
+    folder.mkdir(parents=True)
+    (folder / 'engine.json').write_text(json.dumps({'name': 'bare', 'run': ['{python}']}))
+    monkeypatch.setenv('REFLECTORBASE_HOME', str(tmp_path))
+    monkeypatch.setenv('REFLECTORBASE_ENGINE', 'bare')
+    engines.current.cache_clear()
+    with pytest.raises(ValueError, match='names no product'):
+        engines.current()
+    engines.current.cache_clear()

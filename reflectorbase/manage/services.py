@@ -25,7 +25,7 @@ class LiveService:
     ARCHIVE_LAG_DAYS = 1
 
     def __init__(self, workspace: Path, stations: dict[str, dict[str, Any]],
-                 product: str = products.DEFAULT) -> None:
+                 product: str) -> None:
         self.workspace = workspace
         #: What the instance's engine estimates.
         self.product = product

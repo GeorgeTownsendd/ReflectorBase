@@ -3,6 +3,7 @@
   "title": "gnssrefl invsnr_rt",
   "version": "1.0.0",
   "contract": 2,
+  "product": "water_level",
   "bootstrap_days": 7,
   "history_hours": 0,
   "run": [

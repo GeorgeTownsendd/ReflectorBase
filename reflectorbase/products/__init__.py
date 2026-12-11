@@ -13,7 +13,6 @@ from .base import DEFAULT_OUTPUT, Column, Estimates, Output, Product, Series, is
 
 PRODUCTS = {one.name: one for one in (water_level.PRODUCT, soil_moisture.PRODUCT)}
 #: The product of an engine whose ``engine.json`` names none.
-DEFAULT = water_level.PRODUCT.name
 
 
 def get(name: str) -> Product:
