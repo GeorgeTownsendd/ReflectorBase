@@ -1477,7 +1477,7 @@ function bandBoxes(track) {
 function trackCells(track) {
   return [
     `<i class="mark ${shownAs(track)}"></i>${track.path_id}`,
-    `${constellationBox(track.constellation)}<span class="sat-number">` +
+    `${constellationBox(track.constellation || (track.satellite === null ? null : constellationOf(track.satellite)))}<span class="sat-number">` +
       `${track.satellite === null ? '—' : track.satellite}</span>`,
     bandBoxes(track),
     track.elevation_deg === null ? '—'
