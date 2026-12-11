@@ -11,7 +11,7 @@ from typing import Any
 
 import numpy as np
 
-from .base import DEFAULT_OUTPUT, Column, Estimates, Output, Product, Series, read_csv, records
+from .base import UNNAMED, Column, Estimates, Output, Product, Series, read_csv, records
 
 STREAM = 'soil_moisture_estimates.jsonl'
 HOLE_SEC = 12 * 3600.0
@@ -50,7 +50,7 @@ def read_estimates(run_dir: Path) -> Estimates:
                     take(str(key).strip(), when, entry if isinstance(entry, dict) else {'vwc': entry})
         elif data.get('vwc') is not None or data.get('lagged'):
             tag = next((data[key] for key in ('signal', 'frequency', 'output') if data.get(key) is not None), None)
-            take(DEFAULT_OUTPUT if tag is None or not str(tag).strip() else str(tag).strip(), when, data)
+            take(UNNAMED if tag is None or not str(tag).strip() else str(tag).strip(), when, data)
     return {name: Output(Series(np.asarray(now[name][0]), np.asarray(now[name][1])),
                          Series(np.asarray(lag[name][0]), np.asarray(lag[name][1])))
             for name in sorted(now, key=_order)}

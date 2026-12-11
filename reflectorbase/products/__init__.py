@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from . import soil_moisture, water_level
-from .base import DEFAULT_OUTPUT, Column, Estimates, Output, Product, Series, iso, parse_utc
+from .base import UNNAMED, Column, Estimates, Output, Product, Series, iso, parse_utc
 
 PRODUCTS = {one.name: one for one in (water_level.PRODUCT, soil_moisture.PRODUCT)}
 #: The product of an engine whose ``engine.json`` names none.
@@ -38,10 +38,13 @@ def first_estimate(estimates: Estimates) -> float | None:
 
 def window(series: Series, reference: Series, start: float | None, stop: float | None) -> tuple[float, float]:
     """The part of a period that both a series and its reference reach."""
-    first = max(float(reference.times.min()), float(series.times.min()), float('-inf') if start is None else start)
-    last = min(float(reference.times.max()), float(series.times.max()), float('inf') if stop is None else stop)
+    start, stop = float('-inf') if start is None else start, float('inf') if stop is None else stop
+    if not ((series.times >= start) & (series.times <= stop)).any():
+        raise ValueError('no estimates inside the window')
+    first = max(float(reference.times.min()), float(series.times.min()), start)
+    last = min(float(reference.times.max()), float(series.times.max()), stop)
     if last <= first:
-        raise ValueError('the estimates and the reference do not overlap in the period')
+        raise ValueError('the reference does not reach the estimates inside the window')
     return first, last
 
 

@@ -10,7 +10,7 @@ from typing import Any
 
 import numpy as np
 
-from .base import DEFAULT_OUTPUT, Column, Estimates, Output, Product, Series, read_csv, records
+from .base import UNNAMED, Column, Estimates, Output, Product, Series, read_csv, records
 
 STREAM = 'tide_estimates.jsonl'
 EXCURSION_M = 0.25
@@ -37,7 +37,7 @@ def read_estimates(run_dir: Path) -> Estimates:
             lag_v.append(-float(height))
     if not now_t:
         return {}
-    return {DEFAULT_OUTPUT: Output(Series(np.asarray(now_t), np.asarray(now_v), np.asarray(converged)),
+    return {UNNAMED: Output(Series(np.asarray(now_t), np.asarray(now_v), np.asarray(converged)),
                                    Series(np.asarray(lag_t), np.asarray(lag_v)))}
 
 

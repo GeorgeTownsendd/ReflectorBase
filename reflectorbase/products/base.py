@@ -26,9 +26,9 @@ class Output(NamedTuple):
     lagged: Series
 
 
-#: Everything a run published, by output name; an engine that names none publishes ``default``.
+#: Everything a run published, by output name; an engine that names none publishes ``estimate``.
 Estimates = dict[str, Output]
-DEFAULT_OUTPUT = 'default'
+UNNAMED = 'estimate'
 
 
 class Column(NamedTuple):

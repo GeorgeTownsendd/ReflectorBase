@@ -62,6 +62,12 @@ def test_a_run_without_estimates_cannot_be_judged(tmp_path):
         products.judge_run(products.get('soil_moisture'), tmp_path, tmp_path / 'ref.csv', START, STOP)
 
 
+def test_estimates_outside_the_period_are_named_as_the_missing_side(tmp_path):
+    soil_run(tmp_path, bias=0.0)
+    outputs = products.judge_run(products.get('soil_moisture'), tmp_path, tmp_path / 'ref.csv', STOP + 86400.0, STOP + 172800.0)
+    assert {entry['error'] for entry in outputs.values()} == {'no estimates inside the window'}
+
+
 def water_run(tmp_path, offset: float):
     minutes = np.arange(START - 3600.0, STOP + 3600.0, 600.0)
     tide = np.sin(minutes / 7000.0)
@@ -83,9 +89,9 @@ def test_water_level_is_the_negated_height_about_its_median_offset(tmp_path):
     product = products.of_run(tmp_path)
     assert product.name == 'water_level'
     estimates = product.read_estimates(tmp_path)
-    assert list(estimates) == ['default']
+    assert list(estimates) == ['estimate']
     assert products.first_estimate(estimates) == START - 3600.0
-    entry = products.judge_run(product, tmp_path, tmp_path / 'gauge.csv', START, STOP)['default']
+    entry = products.judge_run(product, tmp_path, tmp_path / 'gauge.csv', START, STOP)['estimate']
     assert entry['nowcast']['rmse_cm'] == pytest.approx(0.0, abs=1e-6)
     assert entry['lagged']['rmse_cm'] == pytest.approx(0.0, abs=1e-6)
     assert entry['nowcast']['publishes'] == entry['nowcast']['count']
@@ -98,5 +104,5 @@ def test_score_command_names_the_product_it_found(tmp_path, capsys):
                        '--band', '20', '120', '--window', stamp(START), stamp(STOP)]) == 0
     report = json.loads(capsys.readouterr().out)
     assert report['product'] == 'water_level'
-    band = report['outputs']['default']['band'][f'{stamp(START)}/{stamp(STOP)}']
+    band = report['outputs']['estimate']['band'][f'{stamp(START)}/{stamp(STOP)}']
     assert set(band) == {'nowcast', 'lagged'} and 'corr' in band['nowcast']
