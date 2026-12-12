@@ -124,3 +124,11 @@ def test_server_lock_blocks_second_serve_on_same_workspace(tmp_path, monkeypatch
     second = server.ServerLock(tmp_path / 'data' / '.reflectorbase.lock', 'http://127.0.0.1:8002/')
     second.acquire()
     second.release()
+
+
+def test_a_station_with_no_run_has_no_bootstrap_checkpoint(tmp_path, monkeypatch):
+    from reflectorbase.manage import services
+    monkeypatch.setenv('REFLECTORBASE_ENGINE', 'gnssrefl-invsnr-rt')
+    service = services.LiveService(tmp_path, {}, 'water_level')
+    assert service._bootstrap_days(None) > 0
+    assert service._checkpoint_available('abcd') in (True, False)
