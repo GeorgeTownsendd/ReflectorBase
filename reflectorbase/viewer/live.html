@@ -23,6 +23,20 @@
           border: 1px solid var(--line); border-radius: 5px; background: #fff; }
   nav a:hover { background: var(--panel); color: var(--ink); text-decoration: none; }
   nav a.on { color: var(--edge); border-color: #bcd4f7; background: #f2f7ff; font-weight: 600; }
+  /* A narrow window keeps the top bar and the Fresnel heading on one line each. */
+  @media (max-width: 1180px) {
+    header { gap: 6px 8px; padding: 8px 10px; flex-wrap: nowrap; }
+    .wide { display: none; }
+    nav { flex-wrap: nowrap; }
+    nav a { padding: 3px 6px; white-space: nowrap; }
+    header button { white-space: nowrap; }
+    #station { max-width: 120px; }
+    #timectl { flex-wrap: nowrap; gap: 6px; }
+    #clock { font-size: 11px; gap: 5px; padding-left: 6px; }
+    .card > h2 { flex-wrap: nowrap; gap: 5px; white-space: nowrap; }
+    .card > h2 button { padding: 2px 5px; font-size: 11px; }
+  }
+  @media (max-width: 720px) { header h1 { display: none; } }
   select, button, input[type=number] { font: inherit; padding: 3px 7px; border: 1px solid var(--line);
                    border-radius: 5px; background: #fff; color: inherit; }
   button { cursor: pointer; }
@@ -52,7 +66,7 @@
            font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
   /* A small switch, sized to sit inside the clock or a plot header. */
   .segmented.mini button { padding: 0 6px; font-size: 10px; line-height: 17px; }
-  .phead-right { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+  .phead-right { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 8px; }
   #live[aria-pressed="true"] { background: #fff; border-color: var(--line); color: var(--ink);
                                font-weight: 600; }
   #live .dot { display: inline-block; width: 7px; height: 7px; margin-right: 5px;
@@ -62,14 +76,15 @@
   @keyframes pulse { 50% { opacity: .35; } }
   #charts { padding: 4px 4px 4px 0; }
   .panel { position: relative; }
-  .phead { display: flex; align-items: center; gap: 8px; padding: 6px 8px 2px 62px;
+  .phead { display: flex; align-items: center; gap: 8px; padding: 6px 8px 2px 28px;
            font-size: 11px; color: var(--dim); }
-  .phead .name { font-weight: 600; color: var(--ink); cursor: pointer; user-select: none; }
+  .phead .name { font-weight: 600; color: var(--ink); cursor: pointer; user-select: none;
+                 white-space: nowrap; }
   .phead .name .caret { display: inline-block; width: 1.2em; margin-left: -1.2em; color: var(--dim); }
   .phead-note { color: var(--dim); font-size: 11px; }
   /* The plot's key values, inline in its header: a stripe in the line's colour,
      a small label, the value, and how old it is or when it holds. */
-  .tiles { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: 6px; }
+  .tiles { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: 6px; min-width: 0; }
   .tile { display: inline-flex; align-items: baseline; gap: 6px; padding: 1px 8px 1px 6px;
           border: 1px solid var(--line); border-left: 3px solid; border-radius: 4px;
           background: #fff; white-space: nowrap; }
@@ -85,18 +100,53 @@
   .tile.warn .ts { color: var(--warn); }
   .tile.bad { background: #fff1f1; }
   .tile.bad .ts { color: var(--bad); }
+  /* A narrow window keeps the values and their ages on one line in smaller type. */
+  @media (max-width: 1000px) {
+    .phead { gap: 5px; }
+    .tiles { gap: 4px; margin-left: 2px; }
+    .tile { gap: 4px; padding: 1px 5px 1px 4px; }
+    .tile .tl { font-size: 9.5px; letter-spacing: .03em; }
+    .tile b { font-size: 12.5px; }
+    .tile .ts { font-size: 11px; }
+    .tile.apart { margin-left: 7px; }
+    .tile.apart::before { left: -6px; }
+  }
+  @media (max-width: 820px) {
+    .phead { padding-left: 24px; gap: 3px; }
+    .tiles { gap: 3px; margin-left: 0; }
+    .tile { gap: 3px; padding: 1px 4px 1px 3px; }
+    .tile .tl { font-size: 9px; letter-spacing: 0; }
+    .tile b { font-size: 11.5px; }
+    .tile .ts { font-size: 10.5px; }
+    .tile.apart { margin-left: 5px; }
+    .tile.apart::before { left: -4px; }
+    .phead .name { font-size: 10px; }
+    .phead .segmented.mini button { padding: 0 3px; }
+  }
   .yreset { padding: 0 7px; font-size: 11px; line-height: 17px; }
   .u-legend { font: 13px ui-monospace, Menlo, monospace; }
   .u-legend .u-marker { width: 24px; height: 0; border-width: 3px 0 0 0 !important;
                        background: none !important; border-radius: 0; }
   .u-legend th { background: none; border: 0; }
   .u-legend td { border: 0; }
+  /* A narrow window keeps the hovered values on one line with smaller type and tighter marks. */
+  @media (max-width: 1100px) {
+    .u-legend { font-size: 12px; }
+    .u-legend .u-marker { width: 14px; }
+    .u-legend.u-inline tr { margin-right: 6px; }
+    .u-legend .u-series > * { padding: 2px; }
+  }
+  @media (max-width: 820px) {
+    .u-legend { font-size: 11.5px; }
+    .u-legend .u-marker { width: 10px; }
+    .u-legend.u-inline tr { margin-right: 3px; }
+  }
 
   /* the bottom row: tables on the left, the Fresnel map on the right */
   #bottom { display: grid; gap: 12px; padding: 10px 14px 4px;
-            grid-template-columns: minmax(320px, 1.4fr) minmax(360px, 520px);
+            grid-template-columns: minmax(min(480px, 55vw), 1.4fr) minmax(min(360px, 38vw), 520px);
             border-top: 1px solid var(--line); }
-  @media (max-width: 900px) { #bottom { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) { #bottom { grid-template-columns: 1fr; } }
   #bleft, #bright { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   /* The tracks card runs down to the foot of the Fresnel card beside it and
      scrolls within that height rather than growing past it. */
@@ -104,7 +154,7 @@
   #bleft > .card > .body { flex: 1; min-height: 0; overflow-y: auto; padding-top: 0; }
   #ftracks table.ftable thead th { position: sticky; top: 0; z-index: 1;
                                    background: #fff; padding-top: 8px; }
-  @media (min-width: 901px) { #bleft { contain: size; } }
+  @media (min-width: 641px) { #bleft { contain: size; } }
   .card { border: 1px solid var(--line); border-radius: 6px; background: #fff; min-width: 0; }
   .card > h2 { font-size: 12px; margin: 0; font-weight: 650; padding: 7px 10px;
                border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap;
@@ -115,7 +165,7 @@
   .banner { padding: 6px 10px; font-size: 11px; border-bottom: 1px solid #f0dcae;
             background: #fffaef; color: var(--warn); }
   .banner.bad { border-bottom-color: #f3c2c6; background: #fff5f5; color: var(--bad); }
-  #map { aspect-ratio: 1 / 1; min-height: 360px; max-height: 560px;
+  #map { width: 100%; aspect-ratio: 1 / 1; min-height: min(360px, 27vh); max-height: min(560px, 42vh);
          background: var(--panel); }
   .leaflet-container { font: inherit; background: var(--panel); }
   .leaflet-container .leaflet-control-attribution { font-size: 8.5px; }
@@ -140,6 +190,14 @@
   table.ftable td { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace;
                     padding: 2px 8px 2px 0; border-bottom: 1px solid #f1f3f5;
                     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Shares of a wide table; in a narrow one the short columns hold their
+     width and the bands take what is left. */
+  col.col-path { width: 9%; } col.col-sat { width: 11%; } col.col-band { width: 30%; }
+  col.col-el { width: 12%; }
+  @media (max-width: 1100px) {
+    col.col-path { width: 48px; } col.col-sat { width: 48px; } col.col-band { width: auto; }
+    col.col-el { width: 62px; } col.col-az { width: 72px; }
+  }
   .band { display: inline-block; margin-right: 3px; padding: 0 3px; border-radius: 3px;
           font: 10px ui-monospace, Menlo, monospace; line-height: 13px; cursor: help; }
   .band.in { background: rgba(26,127,55,.13); border: 1px solid var(--lagged);
@@ -236,7 +294,7 @@
   <h1>ReflectorBase</h1>
   <nav>
     <a href="/stations">Stations</a>
-    <a href="/live" class="on">Live Viewer</a>
+    <a href="/live" class="on">Live<span class="wide"> Viewer</span></a>
   </nav>
   <select id="station"></select>
   <span id="bootstrap-controls" hidden>
@@ -255,7 +313,7 @@
   </span>
   <span id="timectl">
     <span id="series-note"></span>
-    <span id="engine" title="the engine this instance runs" style="font-size:12px;color:var(--dim)"></span>
+    <span id="engine" class="wide" title="the engine this instance runs" style="font-size:12px;color:var(--dim)"></span>
     <span id="clock"><span id="clock-time"></span>
       <span class="segmented mini" id="zone" role="group" aria-label="time zone">
         <button data-zone="utc" title="show every time in UTC">UTC</button>
@@ -278,7 +336,7 @@
   </div>
   <div id="bright">
     <section class="card">
-      <h2>Fresnel zones
+      <h2><span>Fresnel<span class="wide"> zones</span></span>
         <span class="spacer"></span>
         <span class="segmented" id="f-show" role="group" aria-label="zones drawn">
           <button data-show="active" title="draw the zones of the satellites feeding the estimate">active</button>
@@ -582,10 +640,13 @@ function gaugeReader(s) {
   };
 }
 
+/** The share of its full height a plot is drawn at, so a short window still shows the row below the plots. */
+const fitScale = () => Math.min(1, Math.max(0.5, window.innerHeight / 1330));
+
 const PANELS = {
   level: {
     height: 480,
-    label: 'water level from the antenna (m)',
+    label: 'water level (m)',
     digits: 3,
     build() {
       const s = state.series;
@@ -602,15 +663,10 @@ const PANELS = {
       series.push({ label: 'lagged', stroke: COLOR.lagged, width: 2.2 });
       const level = levelOf(s.arcs.rh);
       const kept = (i) => s.arcs.accepted[i] === 1;
-      const pick = (want) => s.arcs.t.map((_, i) => kept(i) === want ? level[i] : undefined);
-      tables.push([s.arcs.t, pick(true)]);
+      tables.push([s.arcs.t, s.arcs.t.map((_, i) => kept(i) ? level[i] : undefined)]);
       series.push({ label: 'arcs', stroke: 'rgba(31,111,235,.55)', width: 0,
                     paths: () => null, points: { show: true, size: 2.6, space: 0,
                                                  fill: 'rgba(31,111,235,.35)', stroke: 'rgba(31,111,235,.35)' } });
-      tables.push([s.arcs.t, pick(false)]);
-      series.push({ label: 'excluded arcs', stroke: 'rgba(207,34,46,.4)', width: 0,
-                    paths: () => null, points: { show: true, size: 2.4, space: 0,
-                                                 fill: 'rgba(207,34,46,.18)', stroke: 'rgba(207,34,46,.18)' } });
       return { tables, series, unit: 'm', digits: 3 };
     },
   },
@@ -647,7 +703,7 @@ const ORDER = ['level', 'error'];
 const PLOTS_KEY = 'gnssrefl-live-plots';
 
 function rememberedPlots() {
-  const fresh = { hidden: { 'level|excluded arcs': true }, folded: {} };
+  const fresh = { hidden: {}, folded: {} };
   try {
     const kept = JSON.parse(localStorage.getItem(PLOTS_KEY) || 'null');
     return kept && kept.hidden && kept.folded ? { hidden: kept.hidden, folded: kept.folded } : fresh;
@@ -690,14 +746,15 @@ const colourOf = (u, i) => u.series[i].legendColour || u.series[i].stroke(u, i);
 
 function buildChart(key, spec, host) {
   const panel = PANELS[key];
-  const axes = [{ ...AXIS, space: 90 }, { ...AXIS, size: 58 }];
+  // value labels sit as close as their type allows, so a short plot still reads its scale
+  const axes = [{ ...AXIS, space: 90 }, { ...AXIS, size: 58, space: 18 }];
   axes.push({ ...AXIS, scale: 'y', side: 1, size: 44,
               stroke: 'transparent', grid: { show: false }, ticks: { show: false },
               values: () => [] });
   const padded = (dataMin, dataMax) =>
     (dataMin === null || dataMax === null) ? [0, 1] : uPlot.rangeNum(dataMin, dataMax, 0.1, true);
   const options = {
-    width: host.clientWidth || 1200, height: panel.height, ms: 1e-3,
+    width: host.clientWidth || 1200, height: Math.max(140, Math.round(panel.height * fitScale())), ms: 1e-3,
     // The time axis reads in the zone the page shows.
     tzDate: (seconds) => state.zone === 'local' ? new Date(seconds * 1e3)
       : uPlot.tzDate(new Date(seconds * 1e3), 'Etc/UTC'),
@@ -712,7 +769,9 @@ function buildChart(key, spec, host) {
     },
     axes,
     series: [
-      { value: (u, v) => v === null ? '—' : fmtTime(v, true) },
+      // a narrow window reads the instant without its year
+      { value: (u, v) => v === null ? '—'
+          : window.innerWidth <= 1100 ? fmtTime(v, true).slice(5) : fmtTime(v, true) },
       ...spec.series.map((one) => ({
         ...one, scale: one.scale || 'y', spanGaps: false,
         show: !state.plots.hidden[`${key}|${one.label}`],
@@ -906,7 +965,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /** The server's time now in the zone the page shows, as Tue 17-Nov 12:11:09. */
 function paintClock() {
   const p = partsOf(skyNow());
-  $('clock-time').textContent = `${DAYS[p.day]} ${pad(p.date)}-${MONTHS[p.month]} ` +
+  $('clock-time').innerHTML =
+    `<span class="wide">${DAYS[p.day]} ${pad(p.date)}-${MONTHS[p.month]} </span>` +
     `${pad(p.hours)}:${pad(p.minutes)}:${pad(p.seconds)}`;
 }
 
@@ -1417,9 +1477,9 @@ function renderLegend() {
 
 // -- the table -------------------------------------------------------------
 
-//: Column names and widths of the tracks table.
-const TRACK_COLUMNS = [['path', '8%'], ['sat', '12%'], ['band', '18%'],
-                       ['el', '8%'], ['az', '54%']];
+//: Column names of the tracks table and the kind its width is styled by.
+const TRACK_COLUMNS = [['path', 'path'], ['sat', 'sat'], ['band', 'band'],
+                       ['el', 'el'], ['az', 'az']];
 
 /** Whether a track or satellite fed the last publish. */
 const active = (one) => one.state === 'active';
@@ -1611,7 +1671,7 @@ function renderKeyed(host, store, columns, rows) {
     store.set('$keys', keys);
     if (!rows.length) { host.innerHTML = '<div class="empty">nothing</div>'; return; }
     host.innerHTML = '<table class="ftable"><colgroup>' +
-      columns.map(([, width]) => `<col style="width:${width}">`).join('') +
+      columns.map(([, kind]) => `<col class="col-${kind}">`).join('') +
       '</colgroup><thead><tr>' +
       columns.map(([name]) => `<th>${esc(name)}</th>`).join('') +
       '</tr></thead></table>';
@@ -2198,7 +2258,7 @@ async function start() {
     const on = sorted.filter((s) => live.includes(s.code));
     const off = sorted.filter((s) => !live.includes(s.code));
     select.innerHTML = on.length
-      ? `<optgroup label="🔴 Streaming now">${on.map(option).join('')}</optgroup>`
+      ? `<optgroup label="Streaming now">${on.map(option).join('')}</optgroup>`
         + `<optgroup label="Other stations">${off.map(option).join('')}</optgroup>`
       : sorted.map(option).join('');
     select.value = state.station;
