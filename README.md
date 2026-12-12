@@ -6,7 +6,9 @@ Ordinary geodetic GNSS receivers pick up signals bouncing off the water, soil, o
 
 ReflectorBase handles the live machinery around GNSS-IR: it streams real-time SNR data from an NTRIP caster, replays historical archives when an estimator needs a warm start, supervises pluggable estimation engines, and serves a web viewer for monitoring stations in real time.
 
-> **Status:** Under active development. The engine contract and configuration are still evolving.
+![ReflectorBase live viewer](https://raw.githubusercontent.com/GeorgeTownsendd/ReflectorBase/master/docs/_static/live-viewer.webp)
+
+> **Status:** Under active development. Expect APIs to change.
 
 ## How it works
 
