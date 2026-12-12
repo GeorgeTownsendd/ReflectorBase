@@ -1,0 +1,25 @@
+# Installed as /etc/systemd/system/reflectorbase.service for an install at /opt/reflectorbase.
+# A drop-in names the engine (Environment=REFLECTORBASE_ENGINE=...) and, if needed, another User.
+[Unit]
+Description=ReflectorBase viewer and live stations
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=reflectorbase
+WorkingDirectory=/opt/reflectorbase/home
+Environment=REFLECTORBASE_HOME=/opt/reflectorbase/home
+Environment=REFL_CODE=/opt/reflectorbase/home/data/refl_code
+Environment=EXE=/opt/reflectorbase/home/data/refl_code/exe
+Environment=ORBITS=/opt/reflectorbase/home/data/refl_code/orbits
+Environment=OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+Environment=PATH=/opt/reflectorbase/venv/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/opt/reflectorbase/venv/bin/reflectorbase serve --host 127.0.0.1 --port 8001
+StandardOutput=append:/opt/reflectorbase/home/data/reflectorbase.log
+StandardError=inherit
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+# Installed as /etc/systemd/system/reflectorbase-check.service; run by reflectorbase-check.timer.
+# It fails when a live station is not healthy, so systemctl --failed and the journal show it.
+[Unit]
+Description=Check that every ReflectorBase live station is healthy
+After=reflectorbase.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/reflectorbase/venv/bin/python /opt/reflectorbase/app/deploy/check.py /opt/reflectorbase/home

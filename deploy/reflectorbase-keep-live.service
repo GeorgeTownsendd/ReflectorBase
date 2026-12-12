@@ -1,0 +1,8 @@
+# Installed as /etc/systemd/system/reflectorbase-keep-live.service; run by reflectorbase-keep-live.timer.
+[Unit]
+Description=Start ReflectorBase live stations that have stopped
+After=reflectorbase.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/curl -fsS -o /dev/null -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8001/api/live-keep

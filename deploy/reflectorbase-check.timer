@@ -1,0 +1,10 @@
+# Installed as /etc/systemd/system/reflectorbase-check.timer.
+[Unit]
+Description=Check ReflectorBase live stations every ten minutes
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=10min
+
+[Install]
+WantedBy=timers.target
