@@ -132,3 +132,26 @@ def test_a_station_with_no_run_has_no_bootstrap_checkpoint(tmp_path, monkeypatch
     service = services.LiveService(tmp_path, {}, 'water_level')
     assert service._bootstrap_days(None) > 0
     assert service._checkpoint_available('abcd') in (True, False)
+
+
+def test_a_bootstrap_streams_the_station_while_it_replays(tmp_path, monkeypatch):
+    import time
+    from types import SimpleNamespace
+    from reflectorbase.manage import services
+    monkeypatch.setenv('REFLECTORBASE_ENGINE', 'gnssrefl-invsnr-rt')
+    station = {'code': 'abcd', 'igs': 'ABCD00AUS', 'lat': 0.0, 'lon': 0.0,
+               'ntrip': {'caster': 'caster.example', 'mountpoint': 'ABCD00AUS0'}}
+    service = services.LiveService(tmp_path, {'abcd': station}, 'water_level')
+    wanted = {}
+    monkeypatch.setattr(service.sessions.streams, 'want',
+                        lambda code, mountpoint, caster: wanted.update({code: (mountpoint, caster)}))
+    monkeypatch.setattr(service.sessions.streams, 'drop', lambda code: wanted.pop(code, None))
+    job = SimpleNamespace(state='running', message='')
+    monkeypatch.setattr(service.downloads, 'bootstrap', lambda *args, **kwargs: job)
+    service._start_bootstrap(station, 'low')
+    assert wanted == {'abcd': ('ABCD00AUS0', 'caster.example')}
+    job.state, job.message = 'failed', 'no archive'
+    deadline = time.monotonic() + 5
+    while 'abcd' in service.starting and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert wanted == {} and 'no archive' in service.failures['abcd']

@@ -356,6 +356,10 @@ class LiveService:
         stop = self._newest_archive_day()
         start = stop - timedelta(days=self._bootstrap_days(days) - 1)
         code = station['code']
+        # The stream is written from now on, so the run that follows the bootstrap finds every row since.
+        caster, mountpoint = self._ntrip_target(station)
+        if mountpoint:
+            self.sessions.streams.want(code, mountpoint, caster)
         job = self.downloads.bootstrap(code, station.get('igs') or '', start, stop,
                                        stream_after=True,
                                        rate=rate, newest=self._newest_archive_day)
@@ -380,6 +384,8 @@ class LiveService:
         except Exception as error:
             with self.lock:
                 self.failures[code] = f'{type(error).__name__}: {error}'
+            if self.sessions.status(code).get('state') not in self.sessions.BUSY:
+                self.sessions.streams.drop(code)
         finally:
             with self.lock:
                 self.starting.discard(code)
