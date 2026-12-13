@@ -1,4 +1,4 @@
-"""Say whether every station on a server's live list is running without a fault.
+"""Say whether every station on a server's live list is running or bootstrapping without a fault.
 
 usage: check.py <working folder> [server address]
 
@@ -21,7 +21,7 @@ def state_of(server: str, station: str) -> tuple[bool, str]:
         return False, f'no answer: {error}'
     state = (snapshot.get('session') or {}).get('state', 'unknown')
     faults = [note['text'] for note in snapshot.get('notes') or [] if note.get('level') == 'bad']
-    return state == 'running' and not faults, '; '.join([state, *faults])
+    return state in ('running', 'bootstrapping') and not faults, '; '.join([state, *faults])
 
 
 def main(argv: list[str]) -> int:

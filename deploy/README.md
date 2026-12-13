@@ -43,5 +43,5 @@ changed, and waits until every station on the live list is healthy.
 
 `reflectorbase-keep-live.timer` restarts stations that have stopped.
 `reflectorbase-check.timer` runs `check.py` every ten minutes; the unit fails
-while a station is not running or reports a fault, which
+while a station is neither running nor bootstrapping, or reports a fault, which
 `systemctl --failed` and the journal show.
