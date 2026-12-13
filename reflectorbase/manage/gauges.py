@@ -1,9 +1,9 @@
 """Follow a public tide gauge beside a live station.
 
 A gauge source lists its gauges and serves a gauge's readings between two
-instants.  A station follows the gauge its entry names, or else the nearest any
-source lists within reach, matched on this machine so a request names only the
-gauge.  A follower appends what the gauge has published since its last row to a
+instants.  A station follows the gauge its entry names, or else the nearest
+that the first source with one within reach lists, matched on this machine so a
+request names only the gauge.  A follower appends what the gauge has published since its last row to a
 CSV the run reader already understands, in the gauge's own datum.
 """
 
@@ -178,8 +178,69 @@ class NOAA:
         return datum, sorted(set(rows))
 
 
-#: The sources a station's gauge is looked for in.
-SOURCES: tuple[Any, ...] = (IOC(), NOAA())
+class Queensland:
+    """The Queensland Government's storm tide gauges, published as one file that
+    holds every gauge's last seven days at ten-minute steps."""
+
+    name = 'qld'
+    title = 'Queensland Government Coastal Data System'
+    url = 'https://www.data.qld.gov.au/dataset/coastal-data-system-near-real-time-storm-tide-data'
+    FEED = 'https://apps.des.qld.gov.au/data-sets/storm-tides/tide-7dayopdata.csv'
+    #: The file is the same for every gauge, so one download serves all of them for this long.
+    FEED_MAX_AGE_SEC = 240.0
+    #: What the file writes for a reading the gauge did not make.
+    MISSING_BELOW = -90.0
+
+    def __init__(self, fetch: Callable[[], str] | None = None):
+        self._fetch = fetch or self._get_text
+        self._lock = threading.Lock()
+        self._fetched_at = 0.0
+        self._sites: dict[str, dict[str, Any]] = {}
+
+    def _get_text(self) -> str:
+        request = urllib.request.Request(self.FEED, headers={'User-Agent': 'reflectorbase'})
+        with open_url(request, timeout=TIMEOUT_SEC) as response:
+            return response.read().decode('utf-8', 'replace')
+
+    def _feed(self) -> dict[str, dict[str, Any]]:
+        """Each gauge's position and readings, from a download no older than a few minutes."""
+        with self._lock:
+            if self._sites and time.monotonic() - self._fetched_at < self.FEED_MAX_AGE_SEC:
+                return self._sites
+            sites: dict[str, dict[str, Any]] = {}
+            # two heading lines, then: site, epoch seconds, local time, level, prediction, residual, lat, lon
+            for line in self._fetch().splitlines()[2:]:
+                fields = [field.strip() for field in line.split(',')]
+                try:
+                    site, seconds, level = fields[0], int(fields[1]), float(fields[3])
+                    latitude, longitude = float(fields[6]), float(fields[7])
+                except (IndexError, ValueError):
+                    continue
+                entry = sites.setdefault(site, {'lat': latitude, 'lon': longitude, 'rows': {}})
+                if level > self.MISSING_BELOW:
+                    # a gauge's week can be written twice over
+                    entry['rows'].setdefault(seconds, level)
+            self._sites, self._fetched_at = sites, time.monotonic()
+            return sites
+
+    def listing(self, directory: Path) -> list[dict[str, Any]]:
+        """Every gauge in the file that has made a reading in its seven days."""
+        return [{'source': self.name, 'code': site, 'location': site,
+                 'lat': entry['lat'], 'lon': entry['lon']}
+                for site, entry in self._feed().items() if entry['rows']]
+
+    def readings(self, code: str, sensor: str | None, start: datetime,
+                 stop: datetime) -> tuple[str | None, list[tuple[str, float]]]:
+        """The gauge's readings in the span, as far back as the file still holds them."""
+        entry = self._feed().get(code) or {'rows': {}}
+        rows = [(datetime.fromtimestamp(seconds, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), level)
+                for seconds, level in sorted(entry['rows'].items())
+                if start.timestamp() <= seconds <= stop.timestamp()]
+        return sensor, rows
+
+
+#: The sources a station's gauge is looked for in, the first that has one within reach being used.
+SOURCES: tuple[Any, ...] = (IOC(), NOAA(), Queensland())
 
 
 def fetch_span(source_name: str, code: str, sensor: str | None,
@@ -247,13 +308,14 @@ class Follower:
             except (KeyError, TypeError, ValueError):
                 away = None
             return {**gauge, 'distance_km': away}
-        listing = []
         for source in self.sources.values():
             try:
-                listing.extend(source.listing(self.directory))
+                found = nearest(source.listing(self.directory), self.latitude, self.longitude)
             except Exception:  # one unreachable directory must not hide the other sources
                 continue
-        return nearest(listing, self.latitude, self.longitude)
+            if found is not None:
+                return found
+        return None
 
     def _resume(self) -> None:
         """Pick up the file a previous follower left, if it is this gauge's."""

@@ -63,6 +63,54 @@ def test_noaa_gauge_listing_readings_and_chunked_fetch_span(tmp_path):
     assert len(calls) == 3  # 1 listing + 2 chunked data requests
 
 
+QUEENSLAND_FEED = '''Tide Data provided @ 14:45hrs on 13-12-2026
+Site, Seconds, DateTime, Water Level, Prediction, Residual, Latitude, Longitude
+weipanx,1796479200,2026-12-06T00:00,1.512,1.490,0.022,-12.6684,141.8624
+weipanx,1796479800,2026-12-06T00:10,-99.000,1.520,-99.000,-12.6684,141.8624
+weipanx,1796480400,2026-12-06T00:20,1.570,1.551,0.019,-12.6684,141.8624
+iama,1796479200,2026-12-06T00:00,-99.000,2.100,-99.000,-9.8992,142.7660
+'''
+
+
+def test_queensland_gauges_come_from_one_file_in_utc_without_missing_readings(tmp_path):
+    downloads = []
+
+    def fake_fetch() -> str:
+        downloads.append(1)
+        return QUEENSLAND_FEED
+
+    queensland = gauges.Queensland(fetch=fake_fetch)
+    # a gauge with no reading in the file is not offered
+    assert queensland.listing(tmp_path) == [
+        {'source': 'qld', 'code': 'weipanx', 'location': 'weipanx', 'lat': -12.6684, 'lon': 141.8624}]
+
+    _, rows = queensland.readings('weipanx', None, datetime(2026, 12, 1, tzinfo=timezone.utc),
+                                  datetime(2026, 12, 7, tzinfo=timezone.utc))
+    # midnight in Brisbane is 14:00 UTC the day before
+    assert rows == [('2026-12-05T14:00:00Z', 1.512), ('2026-12-05T14:20:00Z', 1.57)]
+    assert len(downloads) == 1
+
+
+def test_a_station_follows_the_first_source_with_a_gauge_within_reach(tmp_path):
+    class Listed:
+        def __init__(self, name, gauges_listed):
+            self.name, self.gauges_listed = name, gauges_listed
+
+        def listing(self, directory):
+            return self.gauges_listed
+
+    first = Listed('first', [{'source': 'first', 'code': 'a', 'lat': -12.70, 'lon': 141.86}])
+    closer = Listed('second', [{'source': 'second', 'code': 'b', 'lat': -12.6684, 'lon': 141.8624}])
+    start = datetime(2026, 12, 1, tzinfo=timezone.utc)
+
+    follower = gauges.Follower('weia', -12.668365, 141.8623791, tmp_path, start, sources=(first, closer))
+    assert follower.find()['code'] == 'a'
+
+    far = Listed('first', [{'source': 'first', 'code': 'a', 'lat': -20.0, 'lon': 148.0}])
+    follower = gauges.Follower('weia', -12.668365, 141.8623791, tmp_path, start, sources=(far, closer))
+    assert follower.find()['code'] == 'b'
+
+
 def test_compress_snr_gzips_in_place(tmp_path):
     raw = tmp_path / 'ptld0010.24.snr66'
     raw.write_text('1 10.0 180.0 0.0 0.0 40.0 41.0 0.0 0.0 0.0 0.0\n')
