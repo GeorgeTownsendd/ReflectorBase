@@ -1,10 +1,19 @@
 #!/bin/sh
 # Install a commit of this checkout on a server set up as deploy/README.md describes, then check its stations.
 # usage: deploy/deploy.sh <ssh host> [commit]
+# The commit defaults to the production branch, and must have passed CI on GitHub unless UNTESTED=1 is set.
 set -eu
 host=$1
-commit=$(git rev-parse "${2:-HEAD}")
+commit=$(git rev-parse "${2:-production}")
 root=/opt/reflectorbase
+
+if [ "${UNTESTED:-}" != 1 ]; then
+    runs=$(gh run list --workflow ci.yml --commit "$commit" --json conclusion --jq '.[].conclusion')
+    if ! echo "$runs" | grep -qx success; then
+        echo "CI has not passed for $commit; push it and wait, or set UNTESTED=1" >&2
+        exit 1
+    fi
+fi
 
 old=$(ssh "$host" "cat $root/app/COMMIT 2>/dev/null || true")
 # Pages are read from disk at each request, so only a change outside them needs a restart.

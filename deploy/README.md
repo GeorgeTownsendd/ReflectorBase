@@ -36,6 +36,11 @@ From a checkout, with ssh access to the server as root:
 
     deploy/deploy.sh <ssh host> [commit]
 
+The commit defaults to the `production` branch, which holds only what the
+server runs. The script refuses a commit that has not passed CI on GitHub
+(it asks with `gh`); set `UNTESTED=1` to install one anyway. To release, merge
+`master` into `production`, push it, wait for CI, and run the script.
+
 It copies the commit, installs it, restarts the service unless only pages
 changed, and waits until every station on the live list is healthy.
 
