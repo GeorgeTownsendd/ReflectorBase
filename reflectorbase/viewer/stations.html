@@ -7,7 +7,7 @@
 <style>
   :root {
     --ink: #16181d; --dim: #6b7280; --line: #dfe3e8; --bg: #ffffff; --panel: #fafbfc;
-    --edge: #1f6feb; --bad: #cf222e; --warn: #9a6700; --live: #1a7f37; --sea: #eaf0f4;
+    --edge: #1f6feb; --bad: #cf222e; --warn: #9a6700; --live: #1a7f37; --idle: #8b949e; --sea: #eaf0f4;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -32,6 +32,10 @@
   .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px;
          vertical-align: -1px; border: 2px solid transparent; }
   .dot.live { background: var(--live); }
+  .dot.idle { background: var(--idle); }
+  .group { padding: 6px 10px 3px; font-size: 11px; font-weight: 650; letter-spacing: .04em;
+           text-transform: uppercase; color: var(--dim); border-bottom: 1px solid var(--line); }
+  .group small { font-weight: 400; text-transform: none; letter-spacing: 0; }
   .row { display: flex; gap: 6px; align-items: baseline; padding: 3px 10px; cursor: pointer;
          border-bottom: 1px solid var(--line); }
   .row:hover { background: #fff; }
@@ -48,6 +52,7 @@
   .pop .tag { font: 10px/1.6 ui-monospace, Menlo, monospace; border: 1px solid var(--line);
               border-radius: 4px; padding: 0 5px; color: var(--dim); background: var(--panel); }
   .pop .tag.live { color: var(--live); border-color: #a9d8b8; }
+  .pop .verdict.idle { color: var(--ink); }
   /* Whether the station can be bootstrapped, shown above the detail table. */
   .pop .verdict { margin: 7px 0 2px; padding: 6px 8px; border-radius: 5px; font-weight: 600;
                   border: 1px solid var(--line); background: var(--panel); }
@@ -79,12 +84,14 @@
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
-const COLOR = { live: '#1a7f37' };
+const COLOR = { live: '#1a7f37', idle: '#8b949e' };
+//: How often the set of running stations is read again, in milliseconds.
+const RUNNING_MS = 30000;
 const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
-const state = { map: null, markers: new Map() };
+const state = { map: null, markers: new Map(), stations: [], running: new Set(), selected: null };
 
 // ---------------------------------------------------------------- utilities
 
@@ -104,15 +111,20 @@ function projector(stations) {
 
 // -------------------------------------------------------------------- popup
 
-/** The stream the station is followed on. */
+/** Whether an engine is following the station now, or only could. */
 function verdictHTML(station) {
-  return `<div class="verdict yes">streaming
-    <small>the caster broadcasts ${esc(station.ntrip.mountpoint)}</small></div>`;
+  if (state.running.has(station.code)) {
+    return `<div class="verdict yes">running
+      <small>an engine is following ${esc(station.ntrip.mountpoint)} now</small></div>`;
+  }
+  return `<div class="verdict idle">available
+    <small>the caster broadcasts ${esc(station.ntrip.mountpoint)}; no engine is following it</small></div>`;
 }
 
 function popupHTML(station) {
   const providers = [station.provider, ...(station.alternative_providers || [])].filter(Boolean);
-  const tags = ['<span class="tag live">live</span>'];
+  const tags = [state.running.has(station.code)
+    ? '<span class="tag live">running</span>' : '<span class="tag">available</span>'];
   if (station.igs) tags.push(`<span class="tag">${esc(station.igs)}</span>`);
   for (const name of providers) tags.push(`<span class="tag">${esc(name)}</span>`);
   const ntrip = station.ntrip;
@@ -139,10 +151,19 @@ function popupHTML(station) {
 
 // ---------------------------------------------------------------------- map
 
-/** How a station's marker is drawn. */
-function markerStyle() {
-  return { radius: 7, weight: 2, color: COLOR.live, fillColor: COLOR.live,
+/** How a station's marker is drawn: green while an engine follows it, grey otherwise. */
+function markerStyle(code) {
+  const colour = state.running.has(code) ? COLOR.live : COLOR.idle;
+  return { radius: 7, weight: 2, color: colour, fillColor: colour,
            fillOpacity: .7, opacity: .95 };
+}
+
+/** Recolour the markers, with the running stations drawn over the rest. */
+function paintMarkers() {
+  for (const [code, marker] of state.markers) {
+    marker.setStyle(markerStyle(code));
+    if (state.running.has(code)) marker.bringToFront();
+  }
 }
 
 function drawMap(stations) {
@@ -150,8 +171,8 @@ function drawMap(stations) {
   L.tileLayer(TILES, { attribution: ATTRIBUTION, maxZoom: 18 }).addTo(map);
   const at = projector(stations);
   for (const station of stations) {
-    const marker = L.circleMarker([station.lat, at(station.lon)], markerStyle())
-      .bindPopup(popupHTML(station), { maxWidth: 340, minWidth: 300 })
+    const marker = L.circleMarker([station.lat, at(station.lon)], markerStyle(station.code))
+      .bindPopup(() => popupHTML(station), { maxWidth: 340, minWidth: 300 })
       .bindTooltip(`${station.code} ${station.name}`)
       .addTo(map);
     marker.on('popupopen', () => {
@@ -159,6 +180,7 @@ function drawMap(stations) {
     });
     state.markers.set(station.code, marker);
   }
+  paintMarkers();
   if (stations.length) {
     // a list of one station is not zoomed in to the antenna
     map.fitBounds(L.latLngBounds(stations.map((station) => [station.lat, at(station.lon)])).pad(0.12), {maxZoom: 6});
@@ -174,6 +196,7 @@ function select(code) {
 }
 
 function paintSelected(code) {
+  state.selected = code;
   for (const row of document.querySelectorAll('#list .row')) {
     row.classList.toggle('on', row.dataset.code === code);
   }
@@ -183,23 +206,43 @@ function paintSelected(code) {
 
 function renderMeta(data) {
   const chips = [
-    ['stations', data.stations.length],
+    ['running', data.stations.filter((one) => state.running.has(one.code)).length],
+    ['available', data.stations.filter((one) => !state.running.has(one.code)).length],
     ['generated', data.generated_utc],
   ].filter(([, value]) => value != null);
   $('meta').innerHTML = chips.map(([key, value]) =>
     `<span class="chip">${esc(key)} <b>${esc(value)}</b></span>`).join('');
 }
 
+/** List the stations an engine is following, then the ones it could. */
 function renderList(data) {
   const rows = data.stations.slice().sort((a, b) => a.name.localeCompare(b.name));
-  $('list').innerHTML = rows.map((station) =>
-    `<div class="row" data-code="${esc(station.code)}">` +
-    `<i class="dot live"></i><span class="code">${esc(station.code)}</span>` +
+  const row = (station, kind) =>
+    `<div class="row${station.code === state.selected ? ' on' : ''}" data-code="${esc(station.code)}">` +
+    `<i class="dot ${kind}"></i><span class="code">${esc(station.code)}</span>` +
     `<span class="name">${esc(station.name)}</span>` +
-    '</div>').join('');
-  for (const row of document.querySelectorAll('#list .row')) {
-    row.addEventListener('click', () => select(row.dataset.code));
+    '</div>';
+  const group = (title, hint, stations, kind) =>
+    `<div class="group">${title} <small>${stations.length} · ${hint}</small></div>` +
+    stations.map((station) => row(station, kind)).join('');
+  const running = rows.filter((station) => state.running.has(station.code));
+  const available = rows.filter((station) => !state.running.has(station.code));
+  $('list').innerHTML =
+    group('Running', 'an engine is following', running, 'live') +
+    group('Available', 'streamed, not followed', available, 'idle');
+  for (const one of document.querySelectorAll('#list .row')) {
+    one.addEventListener('click', () => select(one.dataset.code));
   }
+}
+
+/** Read which stations an engine is following; an unanswered request leaves the last answer. */
+async function readRunning() {
+  try {
+    const response = await fetch('/api/streaming');
+    if (!response.ok) return false;
+    state.running = new Set((await response.json()).stations || []);
+    return true;
+  } catch (_) { return false; }
 }
 
 // --------------------------------------------------------------------- boot
@@ -213,8 +256,15 @@ async function start() {
   const data = await response.json();
   // Only stations the caster streams are shown, since only they can run live.
   data.stations = data.stations.filter((one) => one.ntrip && one.ntrip.streaming);
+  await readRunning();
   renderMeta(data);
   renderList(data);
+  setInterval(async () => {
+    if (!await readRunning()) return;
+    renderMeta(data);
+    renderList(data);
+    paintMarkers();
+  }, RUNNING_MS);
   if (!window.L) {
     $('map').innerHTML = '<p class="fail">/vendor/leaflet.js did not load; the list still works</p>';
     return;
