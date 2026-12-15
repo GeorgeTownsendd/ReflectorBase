@@ -425,18 +425,32 @@ function fmtSpan(seconds) {
 
 const num = (v, d = 2) => (v === null || v === undefined || !isFinite(v)) ? '—' : v.toFixed(d);
 
+/** Run a request, naming a lost or cut connection plainly: a browser reports
+    one as a TypeError in its own wording, which reads as a fault in the page. */
+async function reach(request) {
+  try { return await request(); }
+  catch (error) {
+    if (error instanceof TypeError) throw new Error('connection interrupted');
+    throw error;
+  }
+}
 async function getJSON(url) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
-  return response.json();
+  return reach(async () => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${url}: ${response.status}`);
+    return await response.json();
+  });
 }
 async function post(url, body) {
-  const response = await fetch(url, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body || {}),
+  const text = await reach(async () => {
+    const response = await fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {}),
+    });
+    const text = await response.text();
+    if (!response.ok) throw new Error(text.replace(/<[^>]*>/g, ' ').trim() || String(response.status));
+    return text;
   });
-  const text = await response.text();
-  if (!response.ok) throw new Error(text.replace(/<[^>]*>/g, ' ').trim() || String(response.status));
   return JSON.parse(text);
 }
 /** Water level relative to the antenna in metres: the negated reflector height. */
@@ -1064,7 +1078,8 @@ async function fetchSeries() {
     state.series = payload.series;
     draw();
   } catch (error) {
-    $('series-note').textContent = String(error.message || error);
+    const reason = String(error.message || error);
+    $('series-note').textContent = reason === 'connection interrupted' ? `${reason}, retrying` : reason;
   } finally {
     state.pending -= 1;
     updateStatus();
