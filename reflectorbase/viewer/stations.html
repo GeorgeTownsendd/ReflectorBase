@@ -22,10 +22,6 @@
           border: 1px solid var(--line); border-radius: 5px; background: #fff; }
   nav a:hover { background: var(--panel); color: var(--ink); text-decoration: none; }
   nav a.on { color: var(--edge); border-color: #bcd4f7; background: #f2f7ff; font-weight: 600; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip { font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim);
-          background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; }
-  .chip b { color: var(--ink); font-weight: 600; }
   #body { flex: 1; display: flex; min-height: 0; }
   #side { width: 300px; flex: none; overflow: auto; border-right: 1px solid var(--line);
           background: var(--panel); }
@@ -72,7 +68,6 @@
     <a href="/stations" class="on">Stations</a>
     <a href="/live">Live Viewer</a>
   </nav>
-  <div class="chips" id="meta"></div>
 </header>
 <div id="body">
   <div id="side">
@@ -204,16 +199,6 @@ function paintSelected(code) {
 
 // --------------------------------------------------------------------- list
 
-function renderMeta(data) {
-  const chips = [
-    ['running', data.stations.filter((one) => state.running.has(one.code)).length],
-    ['available', data.stations.filter((one) => !state.running.has(one.code)).length],
-    ['generated', data.generated_utc],
-  ].filter(([, value]) => value != null);
-  $('meta').innerHTML = chips.map(([key, value]) =>
-    `<span class="chip">${esc(key)} <b>${esc(value)}</b></span>`).join('');
-}
-
 /** List the stations an engine is following, then the ones it could. */
 function renderList(data) {
   const rows = data.stations.slice().sort((a, b) => a.name.localeCompare(b.name));
@@ -257,11 +242,9 @@ async function start() {
   // Only stations the caster streams are shown, since only they can run live.
   data.stations = data.stations.filter((one) => one.ntrip && one.ntrip.streaming);
   await readRunning();
-  renderMeta(data);
   renderList(data);
   setInterval(async () => {
     if (!await readRunning()) return;
-    renderMeta(data);
     renderList(data);
     paintMarkers();
   }, RUNNING_MS);
