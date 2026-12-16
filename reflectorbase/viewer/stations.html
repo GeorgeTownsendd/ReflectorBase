@@ -222,14 +222,14 @@ function renderList(data) {
     `<i class="dot ${kind}"></i><span class="code">${esc(station.code)}</span>` +
     `<span class="name">${esc(station.name)}</span>` +
     '</div>';
-  const group = (title, hint, stations, kind) =>
-    `<div class="group">${title} <small>${stations.length} · ${hint}</small></div>` +
+  const group = (title, stations, kind) =>
+    `<div class="group">${title} <small>${stations.length}</small></div>` +
     stations.map((station) => row(station, kind)).join('');
   const running = rows.filter((station) => state.running.has(station.code));
   const available = rows.filter((station) => !state.running.has(station.code));
   $('list').innerHTML =
-    group('Running', 'an engine is following', running, 'live') +
-    group('Available', 'streamed, not followed', available, 'idle');
+    group('Running', running, 'live') +
+    group('Available', available, 'idle');
   for (const one of document.querySelectorAll('#list .row')) {
     one.addEventListener('click', () => select(one.dataset.code));
   }
