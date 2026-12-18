@@ -138,6 +138,7 @@ class Run:
                 'rhlims': estimator.rhlims,
                 'elvlims': estimator.elvlims,
                 'azilims': estimator.azilims,
+                'knot_space': estimator.spacing / 3600.0,
                 'output_interval_sec': OUTPUT_INTERVAL_SEC,
                 'lag_sec': LAG_SEC,
                 'decimate_sec': rt.DECIMATE_SEC,
@@ -242,6 +243,7 @@ def run(args: argparse.Namespace) -> int:
             pressure=pressure, temperature=temperature,
             l2c_sats=l2c_sats, l5_sats=l5_sats,
             provisional=needs_mask, on_arc=handle_arc,
+            spacing=3600.0 * float(config.get('knot_space', 3.0)),
         )
         if needs_mask:
             auto_mask_ctl = rt.AutoMaskController(

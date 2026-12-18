@@ -13,8 +13,8 @@ requires-python = ">=3.11"
 authors = [{name = "George Townsend"}]
 keywords = ["gnss", "gnss-ir", "gnss-reflectometry", "remote-sensing", "environmental-monitoring", "geophysics"]
 dependencies = [
-    # gnssrefl master with stream2snr, invsnr_rt and the parallel gzip fix, until they are in a release
-    "gnssrefl @ git+https://github.com/kristinemlarson/gnssrefl@be4771844ecf52b8e771dc9ae7c4d5338cc85d05",
+    # 4.4.0 is the first release with stream2snr and invsnr_rt's knot_space
+    "gnssrefl>=4.4.0",
     "numpy",
     "scipy",
 ]

@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from reflectorbase import engines
+from reflectorbase.runs import read_checkpoint
 
 
 def _synthetic_stream_lines(t0: float, duration_sec: float, dt: float = 30.0) -> list[str]:
@@ -97,3 +98,34 @@ def test_invsnr_rt_adapter_runs_and_resumes(tmp_path, monkeypatch):
     assert len(arcs) > 5
     paths = json.loads((run_dir / 'paths.json').read_text())['paths']
     assert len(paths) > 0
+
+
+def test_invsnr_rt_adapter_takes_two_azimuth_regions_and_knot_space(tmp_path, monkeypatch):
+    monkeypatch.setenv('REFLECTORBASE_HOME', str(tmp_path))
+    monkeypatch.setenv('REFLECTORBASE_ENGINE', 'gnssrefl-invsnr-rt')
+    engines.current.cache_clear()
+    eng = engines.current()
+    engines.current.cache_clear()
+
+    refl_code = tmp_path / 'refl_code'
+    cfg_dir = refl_code / 'input' / 'abcd' / 'invsnr'
+    cfg_dir.mkdir(parents=True)
+    (cfg_dir / 'abcd.inv.json').write_text(json.dumps({
+        'station': 'abcd', 'lat': -42.5, 'lon': 147.9, 'ht': 5.0,
+        'rhlims': [2.0, 10.0], 'elvlims': [5.0, 25.0],
+        'azilims': [90.0, 140.0, 190.0, 250.0], 'knot_space': 2.0,
+    }))
+    run_dir = tmp_path / 'run'
+    lines = _synthetic_stream_lines(1_748_736_000.0, duration_sec=6 * 3600.0)
+    subprocess.run([*eng.run_command(), 'abcd', '--output-dir', str(run_dir)], input=''.join(lines),
+                   env={**eng.environment(os.environ), 'REFL_CODE': str(refl_code)},
+                   text=True, capture_output=True, check=True)
+
+    meta = json.loads((run_dir / 'run_metadata.json').read_text())
+    assert meta['config']['azilims'] == [90.0, 140.0, 190.0, 250.0]
+    azimuths = [json.loads(ln)['data']['azimuth_deg']
+                for ln in (run_dir / 'arc_estimates.jsonl').read_text().splitlines()]
+    assert any(89.999 <= one <= 140.001 for one in azimuths)
+    assert any(189.999 <= one <= 250.001 for one in azimuths)
+    assert not any(140.001 < one < 189.999 for one in azimuths)
+    assert read_checkpoint(run_dir / 'checkpoint.json.gz')['estimator']['filter']['spacing'] == 7200.0

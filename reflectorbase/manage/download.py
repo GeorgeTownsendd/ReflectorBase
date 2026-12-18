@@ -229,17 +229,74 @@ def ensure_orbit(refl_code: Path, orbit: str, day: date) -> Path | None:
 TOOLS = ('CRX2RNX', 'gfzrnx')
 
 
+#: Where gnssrefl publishes the gfzrnx program, and the Hatanaka source it compiles CRX2RNX from.
+GNSSREFL_PROGRAMS = 'https://kristinemlarson.github.io/gnssrefl/'
+CRX2RNX_SOURCE = 'https://raw.githubusercontent.com/kristinemlarson/gnssrefl/master/docs/crx2rnx.c'
+INSTALL_HELP = 'https://gnssrefl.readthedocs.io/en/latest/pages/README_install.html'
+
+
+def _fetch_program(url: str, target: Path) -> None:
+    """Download one program to ``target`` and make it executable; a failure leaves nothing."""
+    temporary = target.with_name(target.name + '.tmp')
+    try:
+        with open_url(url, timeout=120) as response, temporary.open('wb') as out:
+            shutil.copyfileobj(response, out)
+        temporary.chmod(0o755)
+        temporary.replace(target)
+    except OSError:
+        temporary.unlink(missing_ok=True)
+
+
+def _compile_crx2rnx(target: Path) -> None:
+    """Compile CRX2RNX from the source gnssrefl keeps, when there is a C compiler."""
+    compiler = shutil.which('gcc') or shutil.which('cc')
+    if compiler is None:
+        return
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / 'crx2rnx.c'
+        _fetch_program(CRX2RNX_SOURCE, source)
+        built = Path(folder) / 'CRX2RNX'
+        if source.is_file():
+            subprocess.run([compiler, '-ansi', '-O2', str(source), '-o', str(built)],
+                           capture_output=True, timeout=300)
+        if built.is_file():
+            shutil.copy2(built, target)
+
+
 def ensure_tools(refl_code: Path) -> None:
-    """Have gnssrefl install its conversion programs into ``EXE`` when they are not there."""
+    """Install gnssrefl's conversion programs into ``EXE`` when they are not there.
+
+    gnssrefl's own installer is tried first. It stops at the first program it
+    cannot download, so whatever is still missing is then fetched or compiled
+    here. Raises RuntimeError naming the programs that could not be installed."""
     exe = Path(refl_code) / 'exe'
-    if all((exe / name).is_file() for name in TOOLS):
+
+    def missing() -> list[str]:
+        return [name for name in TOOLS if not (exe / name).is_file()]
+
+    if not missing():
         return
     exe.mkdir(parents=True, exist_ok=True)
     system = 'linux64'
     if sys.platform == 'darwin':
         system = 'mac-newchip' if platform.machine() == 'arm64' else 'macos'
-    subprocess.run([sys.executable, '-m', 'gnssrefl.installexe_cl', system],
-                   env=live.environment(refl_code), capture_output=True, text=True, timeout=600)
+    try:
+        # the installer downloads into the folder it is run in
+        with tempfile.TemporaryDirectory() as folder:
+            subprocess.run([sys.executable, '-m', 'gnssrefl.installexe_cl', system], cwd=folder,
+                           env=live.environment(refl_code), capture_output=True, text=True, timeout=600)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    if 'CRX2RNX' in missing():
+        _compile_crx2rnx(exe / 'CRX2RNX')
+    if 'gfzrnx' in missing():
+        name = 'gfzrnx_osxarm64' if system == 'mac-newchip' else f'gfzrnx.{system}.e'
+        _fetch_program(GNSSREFL_PROGRAMS + name, exe / 'gfzrnx')
+    if missing():
+        raise RuntimeError(
+            f'could not install {" and ".join(missing())}, which gnssrefl needs to read the archive. '
+            f'Put {"it" if len(missing()) == 1 else "them"} in {exe} (CRX2RNX is compiled, so a C '
+            f'compiler such as gcc must be installed). See {INSTALL_HELP}')
 
 
 def compress_snr(path: Path) -> Path:

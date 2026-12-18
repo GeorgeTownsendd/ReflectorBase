@@ -427,6 +427,10 @@ class Streams:
                 if f' {station}: ' not in line:
                     continue
                 self.said[station] = time.monotonic()
+                if 'already running' in line:
+                    # another stream2snr holds the station and writes the same SNR file, which
+                    # the engine goes on following; _stalled takes over if that file goes quiet
+                    continue
                 if 'this station is stopped' in line:
                     self.refused[station] = line.split(f' {station}: ', 1)[1].strip()
                 elif 'not writing' in line:

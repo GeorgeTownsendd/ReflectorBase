@@ -25,3 +25,8 @@ and writes ReflectorBase's run-directory outputs (`tide_estimates.jsonl`,
 via `gnssrefl.utils.FileManagement.find_invsnr_json()`). When no file exists or
 `azilims` is still the unconfigured `[0, 360]` default, `AutoMaskController`
 discovers `(rhlims, elvlims, azilims)` automatically from the stream.
+
+`azilims` holds one azimuth region or two, such as `[40, 120, 200, 310]`. A
+region that runs through north is given with its larger azimuth first:
+`[240, 80]`. `knot_space` is the spacing of the spline's nodes in hours, 3 if
+not given.

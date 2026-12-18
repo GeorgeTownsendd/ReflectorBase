@@ -2,21 +2,12 @@
 
 ## Installing
 
-<!--
-Maintainer note, not shown on the rendered page.
-
-ReflectorBase installs gnssrefl from a commit pinned in pyproject.toml.
-
-When stream2snr is in a gnssrefl release:
-  - replace the pin in pyproject.toml with that gnssrefl release;
-  - remove the sentence below about installing gnssrefl from a commit;
-  - link the stream2snr page of gnssrefl's own documentation where this page
-    mentions the streams file;
-  - ReflectorBase can then be published on PyPI, which does not accept a
-    dependency on a git branch.
--->
-
 ReflectorBase needs Python 3.11 or later.
+
+    pip install reflectorbase
+
+This also installs gnssrefl. To work on ReflectorBase itself, install it from a
+clone instead:
 
     git clone https://github.com/GeorgeTownsendd/ReflectorBase
     cd ReflectorBase
@@ -24,7 +15,13 @@ ReflectorBase needs Python 3.11 or later.
     source venv/bin/activate
     pip install -e .
 
-This also installs gnssrefl, from a commit that is not yet in a gnssrefl release.
+The first time a station is started, ReflectorBase fetches the two programs
+gnssrefl needs to read RINEX archives, `CRX2RNX` and `gfzrnx`, into
+`data/refl_code/exe/` of the working folder. `CRX2RNX` is compiled, so a C
+compiler such as `gcc` must be installed. If that fails the page says so, and
+the programs can be put there by hand, as
+[gnssrefl's installation page](https://gnssrefl.readthedocs.io/en/latest/pages/README_install.html)
+describes.
 
 ## Starting the server
 
@@ -50,12 +47,14 @@ under `data/runs/`, and any engines you add under `engines/`. It is
 ## Starting a station
 
 Every station on the map is ready to be streamed. You have to do one thing
-before one will start: give ReflectorBase your caster login, once for all
+before one will stream: give ReflectorBase your caster login, once for all
 stations.
 
 The stations stream from Geoscience Australia's NTRIP caster, which needs a free
-account. Put the login in gnssrefl's `stream2snr` streams file, which you create at
-`data/refl_code/input/stream2snr.json`:
+account. Put the login in gnssrefl's
+[`stream2snr`](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.stream2snr_cl.html)
+streams file, which you create at `data/refl_code/input/stream2snr.json` (make
+the folder if it is not there yet):
 
 ```json
 {
@@ -67,8 +66,13 @@ account. Put the login in gnssrefl's `stream2snr` streams file, which you create
 
 Keep the file readable only by you (`chmod 600`).
 
-**Then start it.** Open the live page, choose the station and press
-*start streaming*. If the login is missing, the page says so.
+**Then start it.** Open the live page and choose the station. A station that
+has not run before is bootstrapped first: press *low rate* beside *bootstrap*,
+and ReflectorBase downloads the last days of the station's archive, replays
+them through the engine so it starts with a settled estimate, and then streams.
+The slider beside the button sets how many days. This takes a few minutes. A
+station that has been bootstrapped is started with *start streaming*. If the
+login is missing, the page says so.
 
 The first time a station starts, ReflectorBase writes its gnssrefl station files
 under `data/refl_code/input/<station>/`. The default `gnssrefl-invsnr-rt` engine reads

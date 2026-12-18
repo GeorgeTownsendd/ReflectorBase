@@ -10,6 +10,7 @@ import urllib.error
 import pytest
 
 from reflectorbase import manage
+from reflectorbase.viewer import evidence
 from reflectorbase.manage import download, gauges, live
 
 
@@ -203,3 +204,19 @@ def test_a_bootstrap_streams_the_station_while_it_replays(tmp_path, monkeypatch)
     while 'abcd' in service.starting and time.monotonic() < deadline:
         time.sleep(0.05)
     assert wanted == {} and 'no archive' in service.failures['abcd']
+
+
+def test_a_station_another_stream2snr_holds_is_not_a_refusal(tmp_path):
+    streams = live.Streams(tmp_path, tmp_path / 'stream2snr.log')
+    streams.running = {'spby': ('caster', 'SPBY00AUS0'), 'flck': ('caster', 'FLCK00USA0')}
+    held = '2026-12-17 00:00:00,000 ERROR spby: stream2snr is already running (PID 12); this station is stopped'
+    streams._hear(held)
+    streams._hear('2026-12-17 00:00:00,000 ERROR flck: caster:443/FLCK00USA0 answered 401 '
+                  '(unauthorized, check the user and password); this station is stopped')
+    assert streams.problem('spby') == ''
+    assert '401' in streams.problem('flck')
+    assert 'another stream2snr' in evidence._sign([held])
+    # the other process has gone quiet: the stream is restarted to take the station over
+    streams.started_at = 0.0
+    streams.said['spby'] = 0.0
+    assert streams._stalled(live.STREAMS_STALL_SEC + 1.0) == 'spby'

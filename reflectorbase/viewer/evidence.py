@@ -64,6 +64,7 @@ REPROCESSING_WRITTEN_SEC = 60.0
 STREAM_SIGNS = (
     ('not writing', 'stream2snr is writing no rows because no real-time orbit covers now'),
     ('reconnecting in', 'stream2snr lost the caster and is reconnecting on its own'),
+    ('already running', 'another stream2snr process holds this station, so this one left it alone'),
     ('this station is stopped', 'stream2snr has stopped the station because its caster refused it'),
 )
 

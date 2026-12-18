@@ -51,9 +51,15 @@ Requires Python 3.11 or later.
 pip install reflectorbase
 ```
 
+This also installs gnssrefl. The first time a station is started, ReflectorBase fetches the two programs gnssrefl needs to read RINEX archives, and compiles one of them (`CRX2RNX`), so a C compiler such as `gcc` must be installed.
+
 ### 2. Add your NTRIP caster credentials
 
 The bundled demo stations stream from [Geoscience Australia's NTRIP caster](https://gnss.ga.gov.au) (free account required). Save your credentials once at `~/reflectorbase/data/refl_code/input/stream2snr.json` (`~/reflectorbase` is the default working folder; set `REFLECTORBASE_HOME` to keep data elsewhere):
+
+```bash
+mkdir -p ~/reflectorbase/data/refl_code/input
+```
 
 ```json
 {
@@ -73,7 +79,7 @@ Restrict permissions on the file (`chmod 600 ~/reflectorbase/data/refl_code/inpu
 reflectorbase serve
 ```
 
-Open <http://127.0.0.1:8001/>, choose a station on the map, and click **start streaming**. `gnssrefl-invsnr-rt` reads the station's `invsnr` config at `~/reflectorbase/data/refl_code/input/<station>/invsnr/<station>.inv.json`, or automatically discovers the water-facing mask when no azimuth limits are configured.
+Open <http://127.0.0.1:8001/> and choose a station on the map. A station that has not run before is bootstrapped first: press **low rate** beside **bootstrap** to download and replay the last days of archive, which takes a few minutes, and the station streams when that is done. After that it is restarted with **start streaming**. `gnssrefl-invsnr-rt` reads the station's `invsnr` config at `~/reflectorbase/data/refl_code/input/<station>/invsnr/<station>.inv.json`, or automatically discovers the water-facing mask when no azimuth limits are configured.
 
 **Soil moisture** (Mitchell, QLD, `mchl`):
 
