@@ -20,7 +20,7 @@ class LiveService:
 
     BOOTSTRAP_DAYS = 60
     #: The range of bootstrap lengths a request may ask for.
-    BOOTSTRAP_DAYS_RANGE = (30, 365)
+    BOOTSTRAP_DAYS_RANGE = (1, 365)
     #: How many days back the newest archive day a bootstrap can expect lies.
     ARCHIVE_LAG_DAYS = 1
 

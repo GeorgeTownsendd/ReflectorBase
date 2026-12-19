@@ -301,7 +301,7 @@
     <span>bootstrap</span>
     <button id="bootstrap-low" title="30-second GA archive; about 60 files">low rate</button>
     <button id="bootstrap-high" title="1-second GA archive; 96 files per day and much larger">high rate</button>
-    <input id="bootstrap-days" type="range" min="30" max="365" step="5" value="60"
+    <input id="bootstrap-days" type="range" min="1" max="365" step="1" value="60"
            title="how many days of archive the bootstrap replays before streaming">
     <span id="bootstrap-days-label">60 days</span>
   </span>
@@ -2223,8 +2223,8 @@ async function start() {
   /** Name the chosen bootstrap length beside the slider and in the low rate button's hint. */
   const paintDays = () => {
     const days = Number($('bootstrap-days').value);
-    $('bootstrap-days-label').textContent = `${days} days`;
-    $('bootstrap-low').title = `30-second GA archive; about ${days} files`;
+    $('bootstrap-days-label').textContent = days === 1 ? '1 day' : `${days} days`;
+    $('bootstrap-low').title = `30-second GA archive; about ${days} file${days === 1 ? '' : 's'}`;
   };
   $('bootstrap-days').addEventListener('input', paintDays);
   paintDays();
