@@ -678,7 +678,8 @@ const PANELS = {
       const level = levelOf(s.arcs.rh);
       const kept = (i) => s.arcs.accepted[i] === 1;
       tables.push([s.arcs.t, s.arcs.t.map((_, i) => kept(i) ? level[i] : undefined)]);
-      series.push({ label: 'arcs', stroke: 'rgba(31,111,235,.55)', width: 0,
+      // the arcs crowd the lines, so they are drawn only once asked for in the legend
+      series.push({ label: 'arcs', stroke: 'rgba(31,111,235,.55)', width: 0, hidden: true,
                     paths: () => null, points: { show: true, size: 2.6, space: 0,
                                                  fill: 'rgba(31,111,235,.35)', stroke: 'rgba(31,111,235,.35)' } });
       return { tables, series, unit: 'm', digits: 3 };
@@ -788,7 +789,8 @@ function buildChart(key, spec, host) {
           : window.innerWidth <= 1100 ? fmtTime(v, true).slice(5) : fmtTime(v, true) },
       ...spec.series.map((one) => ({
         ...one, scale: one.scale || 'y', spanGaps: false,
-        show: !state.plots.hidden[`${key}|${one.label}`],
+        // the choice made in the legend, or the series' own default before one is made
+        show: !(state.plots.hidden[`${key}|${one.label}`] ?? Boolean(one.hidden)),
         value: (u, v) => v === null || v === undefined ? '—'
                                                        : num(v, spec.digits) + (spec.unit ? ' ' + spec.unit : ''),
       })),
