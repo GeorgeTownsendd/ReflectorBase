@@ -296,7 +296,9 @@
   #replay-bottom { display: grid; gap: 12px; padding: 10px 14px 4px; border-top: 1px solid var(--line);
                    grid-template-columns: minmax(min(480px, 55vw), 1.4fr) minmax(min(360px, 38vw), 520px); }
   #replay-bottom[hidden] { display: none; }
-  #replay-note { padding: 0 14px 10px; font-size: 12px; color: var(--dim); text-align: center; }
+  /* the note sits at the left of the error plot's legend, on its line */
+  #replay-note { position: relative; height: 0; padding: 0 14px; font-size: 12px; color: var(--dim);
+                 white-space: nowrap; pointer-events: none; }
   #replay-note[hidden] { display: none; }
   #settle-switch[hidden] { display: none; }
   @media (max-width: 640px) { #replay-bottom { grid-template-columns: 1fr; } }
@@ -648,7 +650,8 @@ function liveStroke(colour) {
 function liveMarks() {
   return { hooks: { draw: [(u) => {
     const run = state.health?.run;
-    if (!state.now) return;
+    // a run looked back on has no now and nothing still to be made final, so neither is marked
+    if (!state.now || REPLAY) return;
     const { ctx } = u;
     const { left, top, width, height } = u.bbox;
     const ratio = devicePixelRatio;
@@ -750,7 +753,8 @@ const PANELS = {
       const kept = (i) => s.arcs.accepted[i] === 1;
       tables.push([s.arcs.t, s.arcs.t.map((_, i) => kept(i) ? level[i] : undefined)]);
       // the arcs crowd the lines, so they are drawn only once asked for in the legend
-      series.push({ label: 'arcs', stroke: 'rgba(31,111,235,.55)', width: 0, hidden: true,
+      // and they take no part in fitting the value axis, so showing them does not move it
+      series.push({ label: 'arcs', stroke: 'rgba(31,111,235,.55)', width: 0, hidden: true, auto: false,
                     paths: () => null, points: { show: true, size: 2.6, space: 0,
                                                  fill: 'rgba(31,111,235,.35)', stroke: 'rgba(31,111,235,.35)' } });
       return { tables, series, unit: 'm', digits: 3 };
@@ -941,7 +945,7 @@ function windowSwitch() {
     host.id = 'settle-switch';
     host.setAttribute('role', 'group');
     host.setAttribute('aria-label', 'bootstrap days');
-    host.innerHTML = '<button data-settle="show">Show bootstrap</button><button data-settle="hide">Hide bootstrap</button>';
+    host.innerHTML = '<button data-settle="hide">Hide bootstrap</button><button data-settle="show">Show bootstrap</button>';
     host.addEventListener('click', (event) => {
       const button = event.target.closest('button[data-settle]');
       if (!button) return;
@@ -963,11 +967,24 @@ function windowSwitch() {
   return host;
 }
 
+/** Put the bootstrap note on the line of the last plot's legend, at its left. */
+function placeReplayNote() {
+  const note = $('replay-note');
+  const legends = $('charts').querySelectorAll('.u-legend');
+  const legend = legends[legends.length - 1];
+  if (!note || !legend) return;
+  const row = legend.getBoundingClientRect(), foot = $('charts').getBoundingClientRect().bottom;
+  note.style.top = `${row.top - foot}px`;
+  note.style.lineHeight = `${row.height}px`;
+}
+
 /** The bootstrap switch marks which of its two is in force, and is there only for a run that has bootstrap days. */
 function paintSettleSwitch() {
   const host = $('settle-switch');
   if (!host) return;
   host.hidden = !state.settle;
+  $('replay-note').hidden = !state.settle || Boolean(state.hideSettle);
+  placeReplayNote();
   for (const button of host.querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String((button.dataset.settle === 'hide') === Boolean(state.hideSettle)));
   }
@@ -1050,6 +1067,7 @@ function rebuild(now) {
   fitCharts();
   updateStatus();
   renderTiles();
+  if (REPLAY) { placeReplayNote(); requestAnimationFrame(placeReplayNote); }
 }
 
 /** Give every plot the width of the room it has now. */
@@ -2331,10 +2349,14 @@ function renderReplayConfig(payload) {
   const day = (text) => Date.parse(text + 'T00:00:00Z') / 1000;
   const settle = config.bootstrap_days && config.output_from && (config.days || []).length
     ? [day(config.days[0]), day(config.output_from)] : null;
-  $('replay-note').hidden = !settle;
+  // the note speaks of the grey, so it is there only while the bootstrap days are in view
+  $('replay-note').hidden = !settle || Boolean(state.hideSettle);
+  placeReplayNote();
   if (JSON.stringify(settle) !== JSON.stringify(state.settle)) {
     state.settle = settle;
     paintSettleSwitch();
+    // the bootstrap days are out of view until asked for, so the plots open on what is scored
+    if (state.hideSettle && state.follow) setFollow(true);
     for (const entry of state.charts) entry.chart.redraw(false);
   }
   if (host.dataset.run === run && host.dataset.files === String(Object.keys(config.files || {}).length)) return;
@@ -2372,7 +2394,8 @@ function histogram(told, colour, label) {
   const W = 300, H = 132, L = 8, R = 8, T = 6, B = 26;
   const reach = edges[edges.length - 1], width = edges[1] - edges[0];
   const total = counts.reduce((sum, one) => sum + one, 0) + beyond;
-  const sigma = told.robust_std_cm || told.std_cm || 1;
+  // the curve and the marks are of the errors' own standard deviation, so a spread with heavy tails shows as one
+  const sigma = told.std_cm || 1;
   const normal = (x) => total * width * Math.exp(-0.5 * (x / sigma) ** 2) / (sigma * Math.sqrt(2 * Math.PI));
   const top = Math.max(1, ...counts, normal(0));
   const x = (cm) => L + (cm + reach) / (2 * reach) * (W - L - R);
@@ -2391,6 +2414,13 @@ function histogram(told, colour, label) {
     curve += `${step ? 'L' : 'M'} ${x(cm).toFixed(1)} ${y(normal(cm)).toFixed(1)} `;
   }
   svg += `<path d="${curve}" fill="none" stroke="#16181d" stroke-width="1.2" stroke-dasharray="4 3"/>`;
+  // one standard deviation either side of the middle, and what it comes to
+  if (sigma < reach) {
+    for (const side of [-sigma, sigma]) {
+      svg += `<line x1="${x(side).toFixed(1)}" y1="${T}" x2="${x(side).toFixed(1)}" y2="${y(0)}" stroke="#cf222e" stroke-width="1.2"/>`;
+    }
+  }
+  svg += `<text x="${W - R}" y="${T + 9}" text-anchor="end" font-size="10.5" fill="#16181d">1σ = ${sigma.toFixed(1)} cm</text>`;
   svg += `<line x1="${L}" y1="${y(0)}" x2="${W - R}" y2="${y(0)}" stroke="#dfe3e8"/>`;
   for (const tick of [-reach, -reach / 2, 0, reach / 2, reach]) {
     svg += `<line x1="${x(tick)}" y1="${y(0)}" x2="${x(tick)}" y2="${y(0) + 4}" stroke="#8b949e"/>`
@@ -2606,6 +2636,7 @@ async function start() {
     // a run needs no station chosen: it is read at once, and the list only says whose station it is
     document.body.classList.add('replay');
     state.station = REPLAY;
+    state.hideSettle = true;
     // a run made from a range of days is named for them, so its plots open on those days before anything is read
     const named = REPLAY.match(/_(\d{4}-\d\d-\d\d)_(\d{4}-\d\d-\d\d)(?:_|$)/);
     if (named) {
@@ -2711,6 +2742,10 @@ async function describeEngine() {
 }
 try { showEngineOnly(localStorage.getItem(ENGINE_ONLY_KEY) === '1'); } catch (error) { /* plots are drawn */ }
 // The engine is asked for while the page starts, and a poll waits for the answer before it is drawn.
+if (REPLAY && window.ResizeObserver) {
+  // the note keeps to the legend's line however the plots above it are laid out again
+  new ResizeObserver(() => placeReplayNote()).observe($('charts'));
+}
 state.engine = describeEngine();
 start();
 </script>
