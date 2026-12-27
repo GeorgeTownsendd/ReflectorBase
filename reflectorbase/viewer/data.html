@@ -202,7 +202,7 @@
   </div>
 
   <section class="card" id="day">
-    <h2><span id="day-title">Day</span> <small id="day-sub"></small></h2>
+    <h2><span id="day-title">Metadata for yyyy-mm-dd</span> <small id="day-sub"></small></h2>
     <div class="body"><div class="kinds" id="day-kinds"></div></div>
   </section>
 
@@ -985,7 +985,7 @@ async function load(station, day) {
   repaint();
   renderMask();
   // a day is kept only across a save made on this page; a page opened or refreshed starts with none chosen
-  $('day-title').textContent = 'Day';
+  $('day-title').textContent = 'Metadata for yyyy-mm-dd';
   $('day-sub').textContent = '';
   $('day-kinds').innerHTML = '<span class="dim">Click on a day for more information</span>';
   history.replaceState(null, '', `/data?station=${encodeURIComponent(station)}`);
