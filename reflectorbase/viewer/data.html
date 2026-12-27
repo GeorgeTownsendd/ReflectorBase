@@ -1,0 +1,640 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Data</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --ink: #16181d; --dim: #6b7280; --line: #dfe3e8; --bg: #ffffff; --panel: #fafbfc;
+    --edge: #1f6feb; --bad: #cf222e; --warn: #9a6700;
+    /* the calendar's colours: two kinds of day, a third for the orbit view, and the ground of a day with nothing */
+    --archive: #257de0; --stream: #f47230; --third: #00b894; --none: #ebedf0; --unknown: #aab1bb;
+    --fine: #0f4a96; --mid: #257de0; --coarse: #84b9f3;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+         color: var(--ink); background: var(--bg); }
+  header { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: baseline;
+           padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 14px; margin: 0; font-weight: 650; letter-spacing: .02em; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; }
+  nav a { font-size: 12px; color: var(--dim); text-decoration: none; padding: 3px 9px;
+          border: 1px solid var(--line); border-radius: 5px; background: #fff; }
+  nav a:hover { background: var(--panel); color: var(--ink); }
+  nav a.on { color: var(--edge); border-color: #bcd4f7; background: #f2f7ff; font-weight: 600; }
+  select, button { font: inherit; font-size: 12px; padding: 3px 9px; border: 1px solid var(--line);
+                   border-radius: 5px; background: #fff; color: var(--ink); }
+  button { cursor: pointer; }
+  button:hover { background: var(--panel); }
+  main { padding: 14px; max-width: 1280px; }
+  .mono { font: 11px/1.5 ui-monospace, Menlo, monospace; }
+  .dim { color: var(--dim); }
+  #fail { padding: 14px; color: var(--bad); }
+  #fail:empty { display: none; }
+
+  /* headline numbers */
+  #tiles { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .tile { border: 1px solid var(--line); border-radius: 6px; padding: 7px 11px; background: var(--panel); min-width: 120px; }
+  .tile b { display: block; font-size: 18px; font-weight: 650; }
+  .tile span { font-size: 11px; color: var(--dim); }
+
+  .card { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 14px; }
+  .card > h2 { margin: 0; padding: 8px 12px; font-size: 12px; font-weight: 650; border-bottom: 1px solid var(--line);
+               background: var(--panel); border-radius: 6px 6px 0 0; display: flex; flex-wrap: wrap;
+               gap: 8px 14px; align-items: center; }
+  .card > h2 small { font-weight: 400; color: var(--dim); }
+  .card > .body { padding: 12px; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+  .cols > .card { margin: 0; }
+
+  .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; margin-left: auto; }
+  .segmented button { border: 0; border-radius: 0; border-left: 1px solid var(--line); font-size: 11px; padding: 2px 9px; }
+  .segmented button:first-child { border-left: 0; }
+  .segmented button[aria-pressed=true] { background: var(--edge); color: #fff; font-weight: 600; }
+
+  /* the calendar: a year to a row, a week to a column, Sunday at the top */
+  #calendar { overflow-x: auto; }
+  .year { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 12px; }
+  .year > .label { width: 74px; flex: none; font-weight: 650; padding-top: 14px; }
+  .year > .label small { display: block; font-weight: 400; color: var(--dim); font-size: 11px; }
+  .months { display: grid; grid-auto-flow: column; grid-auto-columns: 13px; font-size: 10px; color: var(--dim);
+            height: 14px; white-space: nowrap; }
+  .weeks { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 11px); grid-auto-columns: 11px; gap: 2px; }
+  .cell { width: 11px; height: 11px; border-radius: 2px; background: var(--none); }
+  .cell.has { cursor: pointer; }
+  .cell.has:hover, .cell.on { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .cell.out { visibility: hidden; }
+  .hatch { background-image: repeating-linear-gradient(45deg, var(--unknown) 0 2px, #e3e6ea 2px 4px); }
+  #legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 11px; color: var(--dim); margin-top: 4px; }
+  #legend .cell { display: inline-block; vertical-align: -1px; margin-right: 5px; cursor: default; }
+  #tip { position: fixed; z-index: 10; pointer-events: none; background: #16181d; color: #fff; font-size: 11px;
+         padding: 5px 8px; border-radius: 5px; max-width: 320px; line-height: 1.5; }
+  #tip[hidden] { display: none; }
+  #tip b { font-weight: 650; }
+
+  table { border-collapse: collapse; width: 100%; }
+  th { text-align: left; font-weight: 500; color: var(--dim); padding: 2px 12px 2px 0; white-space: nowrap;
+       vertical-align: top; }
+  td { padding: 2px 12px 2px 0; vertical-align: top; }
+  table.grid th, table.grid td { border-bottom: 1px solid var(--line); padding: 4px 12px 4px 0; }
+  table.grid thead th { font-size: 11px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* one day */
+  #day .kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+  .kind { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
+  .kind h3 { margin: 0 0 6px; font-size: 12px; display: flex; gap: 8px; align-items: center; }
+  .kind h3 .cell { flex: none; cursor: default; }
+  .kind.absent { color: var(--dim); background: var(--panel); }
+  .badge { font: 10px/1.6 ui-monospace, Menlo, monospace; border: 1px solid var(--line); border-radius: 4px;
+           padding: 0 5px; color: var(--dim); background: var(--panel); font-weight: 400; }
+  .badge.known { color: #1a7f37; border-color: #a9d8b8; background: #f1f8f3; }
+  .badge.unknown { color: var(--warn); border-color: #e3cf9a; background: #fdf8ea; }
+  .note { color: var(--dim); font-size: 12px; margin: 6px 0 0; }
+  .logs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  pre.log { margin: 8px 0 0; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 5px;
+            max-height: 340px; overflow: auto; font: 11px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap;
+            word-break: break-all; }
+  details > summary { cursor: pointer; color: var(--dim); font-size: 12px; margin-top: 8px; }
+  #mask { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+</style>
+
+<header>
+  <h1>ReflectorBase</h1>
+  <nav>
+    <a href="/stations">Stations</a>
+    <a href="/live">Live Viewer</a>
+    <a href="/data" class="on">Data</a>
+  </nav>
+  <select id="station" aria-label="station"></select>
+  <span class="dim" id="generated"></span>
+</header>
+<div id="fail"></div>
+<main id="main" hidden>
+  <div id="tiles"></div>
+
+  <section class="card">
+    <h2>Days held <small id="span"></small>
+      <span class="segmented" id="view" role="group" aria-label="what the calendar colours by">
+        <button data-view="source">source</button>
+        <button data-view="orbit">orbit</button>
+        <button data-view="provenance">provenance</button>
+        <button data-view="sampling">sampling</button>
+      </span>
+    </h2>
+    <div class="body">
+      <div id="calendar"></div>
+      <div id="legend"></div>
+      <details>
+        <summary>the same by year, as a table</summary>
+        <table class="grid" id="years"></table>
+      </details>
+    </div>
+  </section>
+
+  <section class="card" id="day">
+    <h2><span id="day-title">A day</span> <small id="day-sub">choose a day on the calendar</small></h2>
+    <div class="body"><div class="kinds" id="day-kinds"></div></div>
+  </section>
+
+  <div class="cols">
+    <section class="card">
+      <h2>Sampling <small>how tall a reflector the sampling can follow</small></h2>
+      <div class="body" id="sampling"></div>
+    </section>
+    <section class="card">
+      <h2>Mask <small>the rows the station's files ask for</small></h2>
+      <div class="body" id="mask-body"></div>
+    </section>
+  </div>
+  <div class="cols" style="margin-top:14px">
+    <section class="card">
+      <h2>Orbits on disk <small>every station shares them</small></h2>
+      <div class="body"><table class="grid" id="orbits"></table></div>
+    </section>
+    <section class="card">
+      <h2>Runs <small>what engines have written for this station</small></h2>
+      <div class="body"><table class="grid" id="runs"></table></div>
+    </section>
+  </div>
+</main>
+<div id="tip" hidden></div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const VIEW_KEY = 'reflectorbase-data-view';
+
+const state = { station: '', data: null, byDate: new Map(), view: 'source', day: null };
+
+async function getJSON(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: ${response.status} ${(await response.text()).replace(/<[^>]*>/g, ' ').trim()}`);
+  return response.json();
+}
+
+const bytes = (n) => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB`
+  : n >= 1e3 ? `${(n / 1e3).toFixed(0)} kB` : `${n} B`;
+const interval = (sec) => sec === null || sec === undefined ? 'unknown' : `${Number(sec)} s`;
+const when = (stamp) => stamp ? stamp.replace('T', ' ').replace('Z', ' UTC') : '';
+
+// ------------------------------------------------------------- the calendar
+
+/** The orbit a file was made with, as far as its logs say: 'after' the day, 'predicted', or 'unknown'. */
+function orbitClass(file) {
+  if (!file) return null;
+  const told = file.provenance || {};
+  const orbits = told.orbits || (told.orbit ? [told.orbit] : []);
+  const kinds = orbits.map((one) => one.kind);
+  if (!kinds.length) {
+    // the option names the product even where the log does not name the file
+    if (told.orbit_option === 'gnss') return 'after';
+    if (told.orbit_option === 'wum2') return 'predicted';
+    return 'unknown';
+  }
+  return kinds.every((kind) => kind === 'rapid' || kind === 'final') ? 'after' : 'predicted';
+}
+
+/** What each view paints a file: a colour name of the stylesheet, or 'hatch' for what is not known. */
+const VIEWS = {
+  source: {
+    paint: (file, kind) => kind,
+    legend: [['archive', 'archive: made from an archived RINEX file'], ['stream', 'stream: written as the rows arrived'],
+             ['archive stream', 'both']],
+  },
+  orbit: {
+    paint: (file) => ({ after: 'archive', predicted: 'stream', unknown: 'hatch' })[orbitClass(file)],
+    legend: [['archive', 'orbit computed after the day'], ['stream', 'orbit partly a prediction'],
+             ['hatch', 'orbit not known'], ['archive stream', 'two files, two orbits']],
+  },
+  provenance: {
+    paint: (file) => file.provenance && file.provenance.known ? 'third' : 'hatch',
+    legend: [['third', 'a log says how the file was made'], ['hatch', 'nothing says'],
+             ['third hatch', 'two files, one of each']],
+  },
+  sampling: {
+    paint: (file) => file.interval_sec === null ? 'hatch' : file.interval_sec <= 1 ? 'fine'
+      : file.interval_sec < 30 ? 'mid' : 'coarse',
+    legend: [['fine', '1 s or faster'], ['mid', 'between 1 s and 30 s'], ['coarse', '30 s or slower'],
+             ['hatch', 'not known'], ['coarse fine', 'two files, two rates']],
+  },
+};
+
+/** Paint one square with one colour, or with two meeting on its diagonal. */
+function paint(cell, names) {
+  cell.classList.remove('hatch');
+  cell.style.background = '';
+  const unique = [...new Set(names)];
+  if (!unique.length) return;
+  if (unique.length === 1) {
+    if (unique[0] === 'hatch') cell.classList.add('hatch');
+    else cell.style.background = `var(--${unique[0]})`;
+    return;
+  }
+  const colour = (name) => name === 'hatch' ? 'var(--unknown)' : `var(--${name})`;
+  cell.style.background = `linear-gradient(135deg, ${colour(unique[0])} 50%, ${colour(unique[1])} 50%)`;
+}
+
+function paintDay(cell, day) {
+  const view = VIEWS[state.view];
+  const names = [];
+  for (const kind of ['archive', 'stream']) if (day[kind]) names.push(view.paint(day[kind], kind));
+  paint(cell, names);
+}
+
+function renderLegend() {
+  $('legend').innerHTML = VIEWS[state.view].legend.map(([names, label]) =>
+    `<span><span class="cell" data-paint="${esc(names)}"></span>${esc(label)}</span>`).join('')
+    + '<span><span class="cell"></span>nothing held</span>';
+  for (const cell of $('legend').querySelectorAll('[data-paint]')) paint(cell, cell.dataset.paint.split(' '));
+}
+
+function renderCalendar() {
+  const host = $('calendar');
+  host.innerHTML = '';
+  const years = [...new Set(state.data.days.map((day) => day.year))].sort((a, b) => b - a);
+  for (const year of years) {
+    const row = document.createElement('div');
+    row.className = 'year';
+    const held = state.data.days.filter((day) => day.year === year).length;
+    row.innerHTML = `<div class="label">${year}<small>${held} days</small></div>`;
+    const right = document.createElement('div');
+    const months = document.createElement('div');
+    months.className = 'months';
+    const weeks = document.createElement('div');
+    weeks.className = 'weeks';
+    const first = new Date(Date.UTC(year, 0, 1));
+    // days before the first of January keep the first week's column whole
+    for (let i = 0; i < first.getUTCDay(); i++) weeks.insertAdjacentHTML('beforeend', '<div class="cell out"></div>');
+    const labels = new Map();
+    for (let at = new Date(first); at.getUTCFullYear() === year; at.setUTCDate(at.getUTCDate() + 1)) {
+      const iso = at.toISOString().slice(0, 10);
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.date = iso;
+      const day = state.byDate.get(iso);
+      if (day) { cell.classList.add('has'); paintDay(cell, day); }
+      weeks.appendChild(cell);
+      if (at.getUTCDate() === 1) {
+        const column = Math.floor((first.getUTCDay() + (at - first) / 86400000) / 7);
+        labels.set(column, MONTHS[at.getUTCMonth()]);
+      }
+    }
+    const columns = Math.ceil(weeks.children.length / 7);
+    for (let column = 0; column < columns; column++) {
+      months.insertAdjacentHTML('beforeend', `<span>${labels.get(column) || ''}</span>`);
+    }
+    right.append(months, weeks);
+    row.appendChild(right);
+    host.appendChild(row);
+  }
+  renderLegend();
+  markDay();
+}
+
+function repaint() {
+  for (const cell of $('calendar').querySelectorAll('.cell.has')) paintDay(cell, state.byDate.get(cell.dataset.date));
+  renderLegend();
+  for (const button of $('view').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.view === state.view));
+  }
+}
+
+function markDay() {
+  for (const cell of $('calendar').querySelectorAll('.cell.on')) cell.classList.remove('on');
+  const cell = state.day && $('calendar').querySelector(`.cell[data-date="${state.day}"]`);
+  if (cell) cell.classList.add('on');
+}
+
+/** What a square says when pointed at: the day, and each file's rate and whether its making is known. */
+function tipFor(iso) {
+  const day = state.byDate.get(iso);
+  const date = new Date(iso + 'T00:00:00Z');
+  const title = `<b>${esc(iso)}</b> · day ${Math.round((date - Date.UTC(date.getUTCFullYear(), 0, 1)) / 86400000) + 1}`;
+  if (!day) return `${title}<br>nothing held`;
+  const lines = [title];
+  for (const kind of ['archive', 'stream']) {
+    const file = day[kind];
+    if (!file) continue;
+    const orbit = { after: 'orbit after the day', predicted: 'orbit partly predicted', unknown: 'orbit not known' }[orbitClass(file)];
+    lines.push(`${kind}: ${interval(file.interval_sec)}, ${bytes(file.bytes)}, ${orbit}, `
+               + (file.provenance.known ? 'provenance logged' : 'provenance unknown'));
+  }
+  return lines.join('<br>');
+}
+
+function bindCalendar() {
+  const tip = $('tip');
+  $('calendar').addEventListener('mousemove', (event) => {
+    const cell = event.target.closest('.cell[data-date]');
+    if (!cell) { tip.hidden = true; return; }
+    tip.innerHTML = tipFor(cell.dataset.date);
+    tip.hidden = false;
+    const box = tip.getBoundingClientRect();
+    tip.style.left = `${Math.min(event.clientX + 12, innerWidth - box.width - 8)}px`;
+    tip.style.top = `${event.clientY + 16 + box.height > innerHeight ? event.clientY - box.height - 10 : event.clientY + 16}px`;
+  });
+  $('calendar').addEventListener('mouseleave', () => { tip.hidden = true; });
+  $('calendar').addEventListener('click', (event) => {
+    const cell = event.target.closest('.cell.has');
+    if (cell) showDay(cell.dataset.date);
+  });
+  $('view').addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-view]');
+    if (!button) return;
+    state.view = button.dataset.view;
+    try { localStorage.setItem(VIEW_KEY, state.view); } catch (error) { /* not kept */ }
+    repaint();
+  });
+}
+
+// ------------------------------------------------------------------ one day
+
+function orbitLine(orbit) {
+  return `<div><span class="mono">${esc(orbit.file)}</span><br>`
+    + `<span class="dim">${esc(orbit.title)}${orbit.note ? ', ' + esc(orbit.note) : ''}`
+    + (orbit.start ? `; starts ${esc(when(orbit.start))} and runs ${esc(orbit.hours)} h` : '')
+    + `; ${orbit.on_disk ? 'still on disk' : 'no longer on disk'}</span></div>`;
+}
+
+/** The rows of what is known of how a file was made, leaving out what no log says. */
+function provenanceRows(kind, told) {
+  const rows = [];
+  const add = (label, value) => { if (value !== undefined && value !== null && value !== '') rows.push([label, value]); };
+  if (kind === 'archive') {
+    add('RINEX', told.rinex ? `<span class="mono">${esc(told.rinex)}</span>` : '');
+    add('downloaded as', told.rinex_downloaded && told.rinex_downloaded !== told.rinex
+      ? `<span class="mono">${esc(told.rinex_downloaded)}</span>` : '');
+    add('archive', esc(told.archive));
+    add('receiver rate', esc(told.rate));
+    add('decimation', told.decimation === undefined ? '' : (Number(told.decimation) ? `${esc(told.decimation)} s` : 'none'));
+    add('orbit option', told.orbit_option ? esc(told.orbit_option)
+      + (told.orbit_tried ? ` <span class="dim">(tried ${esc(told.orbit_tried.join(', then '))})</span>` : '') : '');
+    add('orbit', told.orbit ? orbitLine(told.orbit) : '');
+    add('gnssrefl', esc(told.gnssrefl));
+  } else {
+    add('from', told.source ? `<span class="mono">${esc(told.source)}</span>` : '');
+    add('opened', (told.opened || []).map((one) => esc(when(one))).join('<br>'));
+    add('orbits in use', (told.orbits || []).map(orbitLine).join(''));
+  }
+  return rows;
+}
+
+function kindCard(day, kind) {
+  const file = day[kind];
+  const title = kind === 'archive' ? 'Archive' : 'Stream';
+  const swatch = `<span class="cell" style="background:var(--${kind})"></span>`;
+  if (!file) {
+    return `<div class="kind absent"><h3>${swatch}${title}</h3>no ${kind} file is held for this day</div>`;
+  }
+  const told = file.provenance || {};
+  const rows = [
+    ['file', `<span class="mono">${esc(file.path)}</span>`],
+    ['size', esc(bytes(file.bytes)) + (file.compressed ? ' compressed' : ', still being written or never closed')],
+    ['written', esc(when(file.written))],
+    ['sampling', esc(interval(file.interval_sec))],
+    ...provenanceRows(kind, told),
+  ];
+  const logs = (told.logs || []).map((log) =>
+    `<button data-log="${esc(log)}">${esc({ translation: "gnssrefl's log", download: 'download transcript',
+                                             stream: 'stream log' }[log])}</button>`).join('');
+  return `<div class="kind"><h3>${swatch}${title}`
+    + `<span class="badge ${told.known ? 'known' : 'unknown'}">${told.known ? 'provenance logged' : 'provenance unknown'}</span></h3>`
+    + `<table>${rows.map(([label, value]) => `<tr><th>${esc(label)}</th><td>${value}</td></tr>`).join('')}</table>`
+    + (told.note ? `<p class="note">${esc(told.note)}</p>` : '')
+    + (!told.known && !told.note ? '<p class="note">no log beside this file says how it was made</p>' : '')
+    + (logs ? `<div class="logs">${logs}</div>` : '') + '<pre class="log" hidden></pre></div>';
+}
+
+function showDay(iso) {
+  const day = state.byDate.get(iso);
+  if (!day) return;
+  state.day = iso;
+  markDay();
+  $('day-title').textContent = iso;
+  $('day-sub').textContent = `day ${day.doy} of ${day.year}`;
+  $('day-kinds').innerHTML = kindCard(day, 'archive') + kindCard(day, 'stream');
+  history.replaceState(null, '', `/data?station=${encodeURIComponent(state.station)}&day=${iso}`);
+}
+
+function bindDay() {
+  $('day-kinds').addEventListener('click', async (event) => {
+    const button = event.target.closest('button[data-log]');
+    if (!button) return;
+    const day = state.byDate.get(state.day);
+    const pre = button.closest('.kind').querySelector('pre.log');
+    pre.hidden = false;
+    pre.textContent = 'reading...';
+    try {
+      const response = await fetch(`/api/data/${encodeURIComponent(state.station)}/log`
+        + `?kind=${encodeURIComponent(button.dataset.log)}&year=${day.year}&doy=${day.doy}`);
+      pre.textContent = response.ok ? await response.text() : `no log could be read (${response.status})`;
+    } catch (error) { pre.textContent = String(error.message || error); }
+  });
+}
+
+// --------------------------------------------------------------- the rest
+
+function renderTiles() {
+  const days = state.data.days;
+  const count = (test) => days.filter(test).length;
+  const files = days.flatMap((day) => ['archive', 'stream'].filter((kind) => day[kind]).map((kind) => day[kind]));
+  const known = files.filter((file) => file.provenance.known).length;
+  const total = files.reduce((sum, file) => sum + file.bytes, 0);
+  const tiles = [
+    [days.length, 'days held'],
+    [count((day) => day.archive), 'archive days'],
+    [count((day) => day.stream), 'stream days'],
+    [files.length ? `${Math.round(100 * known / files.length)}%` : '—', `of ${files.length} files with logged provenance`],
+    [bytes(total), 'on disk'],
+  ];
+  $('tiles').innerHTML = tiles.map(([value, label]) => `<div class="tile"><b>${esc(value)}</b><span>${esc(label)}</span></div>`).join('');
+  $('span').textContent = days.length ? `${days[0].date} to ${days[days.length - 1].date}` : 'nothing held';
+}
+
+function renderYears() {
+  const years = new Map();
+  for (const day of state.data.days) {
+    const row = years.get(day.year) || { days: 0, archive: 0, stream: 0, known: 0, files: 0, fine: 0 };
+    row.days += 1;
+    for (const kind of ['archive', 'stream']) {
+      if (!day[kind]) continue;
+      row[kind] += 1;
+      row.files += 1;
+      if (day[kind].provenance.known) row.known += 1;
+      if (day[kind].interval_sec !== null && day[kind].interval_sec <= 1) row.fine += 1;
+    }
+    years.set(day.year, row);
+  }
+  $('years').innerHTML = '<thead><tr><th>year</th><th class="num">days</th><th class="num">archive</th>'
+    + '<th class="num">stream</th><th class="num">files at 1 s</th><th class="num">files with logged provenance</th></tr></thead>'
+    + [...years].sort((a, b) => b[0] - a[0]).map(([year, row]) =>
+      `<tr><td>${year}</td><td class="num">${row.days}</td><td class="num">${row.archive}</td>`
+      + `<td class="num">${row.stream}</td><td class="num">${row.fine}</td><td class="num">${row.known} of ${row.files}</td></tr>`).join('');
+}
+
+function renderSampling() {
+  const sampling = state.data.sampling;
+  const host = $('sampling');
+  if (!sampling.intervals_sec.length) { host.innerHTML = '<span class="dim">no SNR file to read a rate from</span>'; return; }
+  let html = `<p style="margin-top:0">Files are held at <b>${sampling.intervals_sec.map(interval).join('</b> and <b>')}</b>.</p>`;
+  const nyquist = sampling.nyquist;
+  if (!nyquist) { host.innerHTML = html + '<span class="dim">no rows inside the mask to read how fast satellites rise</span>'; return; }
+  // the shortest wavelength oscillates fastest, so it sets the limit; the longest is the most forgiving
+  const pick = (list) => [list[0], list[list.length - 1]];
+  html += '<table class="grid"><thead><tr><th>sampled every</th>'
+    + pick(nyquist.by_interval[0].max_height_m).map((band) =>
+      `<th class="num">tallest reflector, ${esc(band.signals[0])} (${(band.wavelength_m * 100).toFixed(1)} cm)</th>`).join('')
+    + '</tr></thead>'
+    + nyquist.by_interval.map((row) => `<tr><td>${interval(row.interval_sec)}</td>`
+      + pick(row.max_height_m).map((band) => `<td class="num">${band.height_m.toFixed(1)} m</td>`).join('') + '</tr>').join('')
+    + '</table>';
+  for (const row of nyquist.by_height) {
+    const [short, long] = pick(row.max_interval_sec);
+    const slowest = short.interval_sec;
+    const held = sampling.intervals_sec.filter((one) => one > slowest);
+    html += `<p>The mask's tallest reflector is <b>${row.height_m} m</b>, which needs a sample at least every `
+      + `<b>${slowest.toFixed(1)} s</b> on ${esc(short.signals[0])} and every ${long.interval_sec.toFixed(1)} s on ${esc(long.signals[0])}.`
+      + (held.length ? ` <span style="color:var(--warn)">Files at ${held.map(interval).join(' and ')} are slower than that.</span>`
+                     : ' Every file held is fast enough.') + '</p>';
+  }
+  html += `<p class="note">A reflector <i>H</i> below the antenna makes the SNR oscillate at 2<i>H</i>/λ per unit of sin(elevation), `
+    + `so a file sampled every <i>dt</i> follows it while <i>H</i> ≤ λ / (4 <i>dt</i> · d sin e/dt). The fastest `
+    + `d sin e/dt between ${nyquist.elevations[0]}° and ${nyquist.elevations[1]}°`
+    + (nyquist.elevations_assumed ? ' (assumed, as no station file gives a mask)' : '')
+    + ` is ${(nyquist.sine_rate_per_sec * 1e4).toFixed(2)} × 10⁻⁴ per second, read from the first `
+    + `${nyquist.rows_read.toLocaleString()} rows of <span class="mono">${esc(nyquist.read_from)}</span>.</p>`;
+  host.innerHTML = html;
+}
+
+/** The azimuths of a mask as wedges on a compass, north up; a pair that runs backwards passes through north. */
+function compass(azimuths) {
+  const R = 46, C = 56;
+  const point = (degrees, radius = R) => {
+    const a = (degrees - 90) * Math.PI / 180;
+    return `${(C + radius * Math.cos(a)).toFixed(1)} ${(C + radius * Math.sin(a)).toFixed(1)}`;
+  };
+  let wedges = '';
+  for (let i = 0; i + 1 < azimuths.length; i += 2) {
+    const from = Number(azimuths[i]), to = Number(azimuths[i + 1]);
+    const sweep = ((to - from) % 360 + 360) % 360 || 360;
+    wedges += sweep >= 360
+      ? `<circle cx="${C}" cy="${C}" r="${R}" fill="var(--archive)" fill-opacity=".3"/>`
+      : `<path d="M ${C} ${C} L ${point(from)} A ${R} ${R} 0 ${sweep > 180 ? 1 : 0} 1 ${point(to)} Z" `
+        + 'fill="var(--archive)" fill-opacity=".3" stroke="var(--archive)" stroke-width="1"/>';
+  }
+  const letters = [['N', 0], ['E', 90], ['S', 180], ['W', 270]].map(([letter, at]) => {
+    const [x, y] = point(at, R + 7).split(' ');
+    return `<text x="${x}" y="${Number(y) + 3}" text-anchor="middle" font-size="9" fill="var(--dim)">${letter}</text>`;
+  }).join('');
+  return `<svg width="112" height="112" viewBox="0 0 112 112" role="img" aria-label="azimuth mask">`
+    + `<circle cx="${C}" cy="${C}" r="${R}" fill="none" stroke="var(--line)"/>${wedges}${letters}`
+    + `<circle cx="${C}" cy="${C}" r="2" fill="var(--ink)"/></svg>`;
+}
+
+function renderMask() {
+  const mask = state.data.mask, config = state.data.configuration;
+  const host = $('mask-body');
+  const from = (key) => mask[`${key}_from`] ? ` <span class="dim">from ${esc(mask[`${key}_from`])}</span>` : '';
+  const pairs = (list, unit) => {
+    const out = [];
+    for (let i = 0; i + 1 < list.length; i += 2) out.push(`${list[i]}${unit} to ${list[i + 1]}${unit}`);
+    return out.join(', ');
+  };
+  if (!config.gnssir && !config.invsnr) {
+    host.innerHTML = '<span class="dim">no station file has been written for this station yet</span>';
+    return;
+  }
+  const rows = [
+    ['elevation', mask.elevations ? pairs(mask.elevations, '°') + from('elevations') : '—'],
+    ['azimuth', mask.azimuths ? pairs(mask.azimuths, '°') + from('azimuths') : '—'],
+    ['reflector height', mask.heights ? pairs(mask.heights, ' m') + from('heights') : '—'],
+  ];
+  const raw = ['invsnr', 'gnssir'].filter((key) => config[key]).map((key) =>
+    `<details><summary><span class="mono">${esc(config[key].file)}</span>, changed ${esc(when(config[key].modified))}</summary>`
+    + `<pre class="log">${esc(JSON.stringify(config[key].values, null, 1))}</pre></details>`).join('');
+  host.innerHTML = `<div id="mask">${mask.azimuths ? compass(mask.azimuths) : ''}`
+    + `<table style="width:auto">${rows.map(([label, value]) => `<tr><th>${label}</th><td>${value}</td></tr>`).join('')}</table></div>`
+    + '<p class="note">These are the files as they are now. A day made earlier may have been made under other settings.</p>' + raw;
+}
+
+function renderOrbits() {
+  const orbits = state.data.orbits;
+  $('orbits').innerHTML = orbits.length
+    ? '<thead><tr><th>product</th><th class="num">files</th><th>first</th><th>last</th><th class="num">size</th></tr></thead>'
+      + orbits.map((one) => `<tr><td>${esc(one.title)}<br><span class="dim mono">${esc(one.product)}</span>`
+        + (one.note ? `<br><span class="dim">${esc(one.note)}</span>` : '') + '</td>'
+        + `<td class="num">${one.files}</td><td>${esc(one.first.slice(0, 10))}</td><td>${esc(one.last.slice(0, 10))}</td>`
+        + `<td class="num">${esc(bytes(one.bytes))}</td></tr>`).join('')
+    : '<tr><td class="dim">no orbit is on disk</td></tr>';
+}
+
+function renderRuns() {
+  const runs = state.data.runs;
+  const day = (pair) => pair ? `${pair[0]} day ${pair[1]}` : '—';
+  $('runs').innerHTML = runs.length
+    ? '<thead><tr><th>run</th><th>engine</th><th>first day</th><th>last day</th><th>state</th></tr></thead>'
+      + runs.map((one) => `<tr><td class="mono">${esc(one.name)}</td><td>${esc(one.engine || 'not named')}</td>`
+        + `<td>${esc(day(one.start_day))}</td><td>${esc(day(one.end_day))}</td>`
+        + `<td>${one.finished ? 'finished ' + esc(when(one.finished).slice(0, 16)) : 'not finished'}</td></tr>`).join('')
+    : '<tr><td class="dim">no engine has run on this station</td></tr>';
+}
+
+async function load(station, day) {
+  state.station = station;
+  $('fail').textContent = '';
+  $('generated').textContent = 'reading...';
+  let data;
+  try { data = await getJSON(`/api/data/${encodeURIComponent(station)}`); }
+  catch (error) { $('fail').textContent = String(error.message || error); $('generated').textContent = ''; return; }
+  if (station !== state.station) return;
+  state.data = data;
+  state.byDate = new Map(data.days.map((one) => [one.date, one]));
+  state.day = null;
+  $('main').hidden = false;
+  $('generated').textContent = `as of ${when(data.generated)}`;
+  document.title = `Data - ${station.toUpperCase()}`;
+  renderTiles();
+  renderCalendar();
+  repaint();
+  renderYears();
+  renderSampling();
+  renderMask();
+  renderOrbits();
+  renderRuns();
+  $('day-title').textContent = 'A day';
+  $('day-sub').textContent = 'choose a day on the calendar';
+  $('day-kinds').innerHTML = '';
+  const chosen = day && state.byDate.has(day) ? day : (data.days.length ? data.days[data.days.length - 1].date : null);
+  if (chosen) showDay(chosen);
+  else history.replaceState(null, '', `/data?station=${encodeURIComponent(station)}`);
+}
+
+async function start() {
+  try { state.view = VIEWS[localStorage.getItem(VIEW_KEY)] ? localStorage.getItem(VIEW_KEY) : 'source'; }
+  catch (error) { /* the source view */ }
+  bindCalendar();
+  bindDay();
+  const query = new URLSearchParams(location.search);
+  const asked = (query.get('station') || '').toLowerCase();
+  // the asked station is read at once, beside the list that fills the menu
+  if (asked) load(asked, query.get('day'));
+  let listing;
+  try { listing = await getJSON('/api/data'); }
+  catch (error) { $('fail').textContent = String(error.message || error); return; }
+  const option = (one) => `<option value="${esc(one.code)}">${esc(one.code)} ${esc(one.name)} · ${one.days} days</option>`;
+  const listed = listing.stations.filter((one) => one.listed);
+  const others = listing.stations.filter((one) => !one.listed);
+  const select = $('station');
+  select.innerHTML = `<optgroup label="This instance's stations">${listed.map(option).join('')}</optgroup>`
+    + (others.length ? `<optgroup label="Other stations with data">${others.map(option).join('')}</optgroup>` : '');
+  const fallback = (listing.stations.slice().sort((a, b) => b.days - a.days)[0] || { code: '' }).code;
+  const station = listing.stations.some((one) => one.code === asked) ? asked : fallback;
+  select.value = station;
+  if (station && station !== asked) load(station, null);
+  select.addEventListener('change', () => load(select.value, null));
+}
+start();
+</script>

@@ -20,7 +20,7 @@ try:
 except ImportError:
     fcntl = None
 
-from .. import engines, products, workspace
+from .. import engines, inventory, products, workspace
 from ..manage import download, services
 
 HERE = Path(__file__).resolve().parent
@@ -55,6 +55,18 @@ class Application:
         stations = {item['code']: item for item in
                     json.loads(self.stations_file.read_text())['stations']}
         self.live = services.LiveService(workspace.root(), stations, engine.product)
+        self.names = {code: item.get('name', '') for code, item in stations.items()}
+        #: gnssrefl's data folder, the run directories and the log of ``stream2snr``, which the data page reads.
+        self.refl_code = workspace.root() / 'data' / 'refl_code'
+        self.runs_root = workspace.root() / 'data' / 'runs'
+        self.stream_log = workspace.root() / 'data' / 'stream2snr.log'
+
+    def data_stations(self) -> dict[str, Any]:
+        """The stations that hold any SNR file, and the instance's own stations whether they do or not."""
+        held = inventory.stations(self.refl_code)
+        codes = sorted(set(held) | set(self.names))
+        return {'stations': [{'code': code, 'name': self.names.get(code, ''), 'days': held.get(code, 0),
+                              'listed': code in self.names} for code in codes]}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -72,6 +84,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if route in ('/', '/live', '/live.html'):
                 return self.send_file(HERE / 'live.html', 'text/html; charset=utf-8')
+            if route in ('/data', '/data.html'):
+                return self.send_file(HERE / 'data.html', 'text/html; charset=utf-8')
+            if route == '/api/data':
+                return self.send_json(self.application.data_stations())
+            if route.startswith('/api/data/'):
+                return self.data_route(route[len('/api/data/'):], query)
             if route in ('/stations', '/stations.html'):
                 return self.send_file(HERE / 'stations.html', 'text/html; charset=utf-8')
             if route in ('/favicon.svg', '/favicon.ico'):
@@ -165,6 +183,25 @@ class Handler(BaseHTTPRequestHandler):
             path_id = int(path) if path.lstrip('-').isdigit() else None
             return self.send_json(self.application.live.samples(
                 station, satellite, frequency, path_id))
+        self.send_error(404, 'no such route')
+
+    def data_route(self, tail: str, query: dict[str, list[str]]) -> None:
+        """What is held for one station, or one of the logs that says how a day of it was made."""
+        station, _, action = tail.partition('/')
+        application = self.application
+        if action == '':
+            return self.send_json(inventory.inventory(
+                application.refl_code, application.runs_root, station, application.stream_log))
+        if action == 'log':
+            try:
+                year, doy = int(query.get('year', [''])[0]), int(query.get('doy', [''])[0])
+            except ValueError:
+                raise ValueError('year and doy must both be whole numbers')
+            if not (1980 <= year <= 2200 and 1 <= doy <= 366):
+                raise ValueError('no such day')
+            text = inventory.log_text(application.refl_code, station, query.get('kind', [''])[0],
+                                      year, doy, application.stream_log)
+            return self.send_body(text.encode('utf-8'), 'text/plain; charset=utf-8')
         self.send_error(404, 'no such route')
 
     def engine_file(self, name: str) -> None:
