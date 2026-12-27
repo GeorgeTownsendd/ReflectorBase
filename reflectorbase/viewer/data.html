@@ -147,6 +147,7 @@
   #fetch-choose[hidden], #fetch-running[hidden], #fetch-idle[hidden] { display: none; }
   #fetch-bar { width: 120px; height: 8px; accent-color: var(--edge); }
   small.bad { color: var(--bad); font-weight: 400; }
+  small.bad:empty { display: none; }
   /* a day an engine has estimated wears a thin dark edge, whatever the view */
   .cell.run { box-shadow: inset 0 0 0 2px var(--ink); }
   .hatch { background-image: repeating-linear-gradient(45deg, var(--unknown) 0 2px, #e3e6ea 2px 4px); }
@@ -202,6 +203,7 @@
       <section class="card">
         <h2>Station data <small id="span"></small>
           <span class="spacer"></span>
+          <small id="fetch-fail" class="bad"></small>
           <span id="fetch-idle"><button id="select" title="choose days with no data, to download them">Select</button></span>
           <span id="fetch-choose" hidden>
             <small>Shift-click to select a range</small>
@@ -215,7 +217,6 @@
             <small id="fetch-said"></small>
             <button id="fetch-stop">Stop</button>
           </span>
-          <small id="fetch-fail" class="bad"></small>
         </h2>
         <div class="body">
           <div id="calendar"></div>
