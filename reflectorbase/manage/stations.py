@@ -188,6 +188,8 @@ def describe(site: dict[str, Any], streams: dict[str, dict[str, str]] | None = N
         'reflector_height_m': height,
         'sampling': describe_sampling(height),
         'code': site['Code'].lower(),
+        # PSMSL's own number for the site, which is the only way to its page there
+        'psmsl_id': site.get('ID'),
         'name': site['Name'],
         'igs': acronym or None,
         'country': acronym[-3:] if len(acronym) == 9 else None,

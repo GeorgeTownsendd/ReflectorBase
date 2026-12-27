@@ -35,6 +35,8 @@ VIEWER_TYPES = {
     '.svg': 'image/svg+xml',
     '.png': 'image/png',
 }
+#: A station's own page in PSMSL's GNSS-IR portal, by PSMSL's number for it.
+PSMSL_SITE = 'https://psmsl.org/data/gnssir/site.php?id={id}'
 DEFAULT_POINTS = 3000
 MAX_POINTS = 20000
 
@@ -59,6 +61,9 @@ class Application:
         self.live = services.LiveService(workspace.root(), stations, engine.product)
         self.names = {code: item.get('name', '') for code, item in stations.items()}
         self.positions = {code: (item.get('lat'), item.get('lon')) for code, item in stations.items()}
+        #: Each station's page at PSMSL, for those PSMSL lists.
+        self.psmsl = {code: PSMSL_SITE.format(id=item['psmsl_id'])
+                      for code, item in stations.items() if item.get('psmsl_id')}
         #: gnssrefl's data folder, the run directories and the log of ``stream2snr``, which the data page reads.
         self.refl_code = workspace.root() / 'data' / 'refl_code'
         self.runs_root = workspace.root() / 'data' / 'runs'
@@ -71,7 +76,7 @@ class Application:
         held = inventory.stations(self.refl_code)
         codes = sorted(set(held) | set(self.names))
         return {'stations': [{'code': code, 'name': self.names.get(code, ''), 'days': held.get(code, 0),
-                              'listed': code in self.names} for code in codes]}
+                              'listed': code in self.names, 'psmsl': self.psmsl.get(code)} for code in codes]}
 
 
 class Handler(BaseHTTPRequestHandler):

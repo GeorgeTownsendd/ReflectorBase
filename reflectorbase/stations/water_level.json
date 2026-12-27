@@ -53,6 +53,7 @@
     "marginal": true
    },
    "code": "bown",
+   "psmsl_id": "10429",
    "name": "Bowen",
    "igs": "BOWN00AUS",
    "country": "AUS",
@@ -88,6 +89,7 @@
     "marginal": false
    },
    "code": "bptg",
+   "psmsl_id": "10487",
    "name": "Bundaberg Port",
    "igs": "BPTG00AUS",
    "country": "AUS",
@@ -123,6 +125,7 @@
     "marginal": false
    },
    "code": "bur2",
+   "psmsl_id": "10080",
    "name": "Burnie",
    "igs": "BUR200AUS",
    "country": "AUS",
@@ -158,6 +161,7 @@
     "marginal": false
    },
    "code": "cktn",
+   "psmsl_id": "10406",
    "name": "Cooktown",
    "igs": "CKTN00AUS",
    "country": "AUS",
@@ -195,6 +199,7 @@
     "marginal": true
    },
    "code": "clum",
+   "psmsl_id": "10385",
    "name": "Clump Point",
    "igs": "CLUM00AUS",
    "country": "AUS",
@@ -230,6 +235,7 @@
     "marginal": false
    },
    "code": "cptg",
+   "psmsl_id": "10489",
    "name": "Cairns",
    "igs": "CPTG00AUS",
    "country": "AUS",
@@ -265,6 +271,7 @@
     "marginal": false
    },
    "code": "fghd",
+   "psmsl_id": "10386",
    "name": "Fingal Head",
    "igs": "FGHD00AUS",
    "country": "AUS",
@@ -300,6 +307,7 @@
     "marginal": false
    },
    "code": "flnd",
+   "psmsl_id": "10408",
    "name": "Flinders Island",
    "igs": "FLND00AUS",
    "country": "AUS",
@@ -337,6 +345,7 @@
     "marginal": false
    },
    "code": "ftd2",
+   "psmsl_id": "10412",
    "name": "Fort Denison 2",
    "igs": "FTD200AUS",
    "country": "AUS",
@@ -374,6 +383,7 @@
     "marginal": false
    },
    "code": "iama",
+   "psmsl_id": "10401",
    "name": "Iama Island",
    "igs": "IAMA00AUS",
    "country": "AUS",
@@ -411,6 +421,7 @@
     "marginal": true
    },
    "code": "karu",
+   "psmsl_id": "10387",
    "name": "Karumba",
    "igs": "KARU00AUS",
    "country": "AUS",
@@ -446,6 +457,7 @@
     "marginal": false
    },
    "code": "kubn",
+   "psmsl_id": "10402",
    "name": "Kubin",
    "igs": "KUBN00AUS",
    "country": "AUS",
@@ -483,6 +495,7 @@
     "marginal": false
    },
    "code": "mlba",
+   "psmsl_id": "10495",
    "name": "Mooloolaba",
    "igs": "MLBA00AUS",
    "country": "AUS",
@@ -518,6 +531,7 @@
     "marginal": true
    },
    "code": "mnis",
+   "psmsl_id": "10389",
    "name": "Mornington Island",
    "igs": "MNIS00AUS",
    "country": "AUS",
@@ -553,6 +567,7 @@
     "marginal": false
    },
    "code": "newe",
+   "psmsl_id": "10094",
    "name": "Newcastle",
    "igs": "NEWE00AUS",
    "country": "AUS",
@@ -588,6 +603,7 @@
     "marginal": false
    },
    "code": "nosa",
+   "psmsl_id": "10388",
    "name": "Noosa",
    "igs": "NOSA00AUS",
    "country": "AUS",
@@ -623,6 +639,7 @@
     "marginal": false
    },
    "code": "pbot",
+   "psmsl_id": "10093",
    "name": "Port Botany",
    "igs": "PBOT00AUS",
    "country": "AUS",
@@ -658,6 +675,7 @@
     "marginal": false
    },
    "code": "pmcv",
+   "psmsl_id": "10382",
    "name": "Palm Cove",
    "igs": "PMCV00AUS",
    "country": "AUS",
@@ -693,6 +711,7 @@
     "marginal": false
    },
    "code": "ptkl",
+   "psmsl_id": "10081",
    "name": "Port Kembla",
    "igs": "PTKL00AUS",
    "country": "AUS",
@@ -728,6 +747,7 @@
     "marginal": false
    },
    "code": "ptld",
+   "psmsl_id": "10082",
    "name": "Portland",
    "igs": "PTLD00AUS",
    "country": "AUS",
@@ -763,6 +783,7 @@
     "marginal": true
    },
    "code": "ptlm",
+   "psmsl_id": "10383",
    "name": "Port Alma",
    "igs": "PTLM00AUS",
    "country": "AUS",
@@ -798,6 +819,7 @@
     "marginal": false
    },
    "code": "rsby",
+   "psmsl_id": "10087",
    "name": "Rosslyn Bay",
    "igs": "RSBY00AUS",
    "country": "AUS",
@@ -833,6 +855,7 @@
     "marginal": false
    },
    "code": "spby",
+   "psmsl_id": "10083",
    "name": "Spring Bay",
    "igs": "SPBY00AUS",
    "country": "AUS",
@@ -868,6 +891,7 @@
     "marginal": false
    },
    "code": "tptg",
+   "psmsl_id": "10501",
    "name": "Townsville",
    "igs": "TPTG00AUS",
    "country": "AUS",
@@ -903,6 +927,7 @@
     "marginal": false
    },
    "code": "weia",
+   "psmsl_id": "10384",
    "name": "Weipa",
    "igs": "WEIA00AUS",
    "country": "AUS",

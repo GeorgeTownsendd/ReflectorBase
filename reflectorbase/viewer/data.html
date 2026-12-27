@@ -30,6 +30,10 @@
   main { padding: 14px; }
   .mono { font: 11px/1.5 ui-monospace, Menlo, monospace; }
   .dim { color: var(--dim); }
+  .outlink { margin-left: auto; font-size: 12px; color: var(--edge); text-decoration: none; padding: 3px 9px;
+             border: 1px solid #bcd4f7; border-radius: 5px; background: #f2f7ff; }
+  .outlink:hover { background: #e6f0ff; }
+  .outlink[hidden] { display: none; }
   #fail { padding: 14px; color: var(--bad); }
   #fail:empty { display: none; }
 
@@ -169,6 +173,7 @@
   </nav>
   <select id="station" aria-label="station"></select>
   <span class="dim" id="generated"></span>
+  <a id="psmsl" class="outlink" target="_blank" rel="noopener" hidden>PSMSL page ↗</a>
 </header>
 <div id="fail"></div>
 <main id="main" hidden>
@@ -256,7 +261,7 @@ const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-const state = { station: '', data: null, byDate: new Map(), view: 'source', day: null };
+const state = { station: '', data: null, byDate: new Map(), view: 'source', day: null, psmsl: new Map() };
 
 async function getJSON(url) {
   const response = await fetch(url);
@@ -383,8 +388,6 @@ function tipFor(iso) {
   for (const [kind, made] of [['archive', 'rinex2snr'], ['stream', 'stream2snr']]) {
     if (day && day[kind]) lines.push(`${made}, ${interval(day[kind].interval_sec)}`);
   }
-  const covering = runsOn(iso).length;
-  if (covering) lines.push(`${covering} run${covering === 1 ? '' : 's'}`);
   return lines.join('<br>');
 }
 
@@ -457,7 +460,7 @@ function runsCard(iso) {
   if (!covering.length) {
     return `<div class="kind absent" style="grid-column:1/-1"><h3>${swatch}Estimates</h3>no data</div>`;
   }
-  return `<div class="kind" style="grid-column:1/-1"><h3>${swatch}Estimates <span class="badge">${covering.length} run${covering.length === 1 ? '' : 's'}</span></h3>`
+  return `<div class="kind" style="grid-column:1/-1"><h3>${swatch}Estimates</h3>`
     + '<table class="grid"><thead><tr><th>run</th><th>kind</th><th>engine</th><th>covers</th><th>state</th></tr></thead>'
     + covering.map((run) => `<tr><td class="mono">${esc(run.name)}</td><td>${esc(run.kind)}</td>`
       + `<td>${esc(run.engine || 'not named')}</td><td>${esc(run.first)} to ${esc(run.last)}</td>`
@@ -514,7 +517,7 @@ function renderTiles() {
     [bytes(total), 'on disk'],
   ];
   $('tiles').innerHTML = tiles.map(([value, label]) => `<div class="tile"><b>${esc(value)}</b><span>${esc(label)}</span></div>`).join('');
-  $('span').textContent = days.length ? `${days[0].date} to ${days[days.length - 1].date}` : 'no data';
+  $('span').textContent = days.length ? '' : 'no data';
 }
 
 /** A list of limits read two at a time: 240° to 80°, 200° to 230°. */
@@ -963,8 +966,16 @@ function bindDays() {
   dialog.addEventListener('close', () => settle(null));
 }
 
+/** Show the link to the station's PSMSL page, for a station PSMSL lists. */
+function showPsmsl() {
+  const url = state.psmsl.get(state.station);
+  $('psmsl').hidden = !url;
+  if (url) { $('psmsl').href = url; $('psmsl').title = `${state.station.toUpperCase()} in PSMSL's GNSS-IR portal`; }
+}
+
 async function load(station, day) {
   state.station = station;
+  showPsmsl();
   $('fail').textContent = '';
   $('generated').textContent = 'reading...';
   let data;
@@ -1000,6 +1011,8 @@ async function start() {
   let listing;
   try { listing = await getJSON('/api/data'); }
   catch (error) { $('fail').textContent = String(error.message || error); return; }
+  state.psmsl = new Map(listing.stations.filter((one) => one.psmsl).map((one) => [one.code, one.psmsl]));
+  showPsmsl();
   const option = (one) => `<option value="${esc(one.code)}">${esc(one.code)} ${esc(one.name)} · ${one.days} days</option>`;
   const listed = listing.stations.filter((one) => one.listed);
   const others = listing.stations.filter((one) => !one.listed);
