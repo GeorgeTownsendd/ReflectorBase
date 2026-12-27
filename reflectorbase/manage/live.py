@@ -101,6 +101,10 @@ def write_station_config(refl_code: Path, station: str,
     return station_config(refl_code, station)
 
 
+#: The elevations a station's invsnr input file is first written with, in degrees.
+DEFAULT_ELEVATIONS = (5.0, 25.0)
+
+
 def invsnr_config_places(refl_code: Path, station: str) -> list[Path]:
     """Where ``invsnr_input`` writes a station's invsnr input file, then legacy fallback locations."""
     folder, station = Path(refl_code) / 'input', station.lower()
@@ -112,11 +116,13 @@ def invsnr_config_places(refl_code: Path, station: str) -> list[Path]:
 def write_invsnr_config(refl_code: Path, station: str, latitude: float, longitude: float,
                         max_height_m: float) -> None:
     """Write the station's invsnr input file with ``invsnr_input``: default 0-360 azimuths, gnssrefl's
-    other defaults, and reflector heights up to ``max_height_m``. The user narrows the azimuths by editing it."""
+    other defaults, elevations of 5 to 25 degrees, and reflector heights up to ``max_height_m``. The user narrows the azimuths by editing it."""
     subprocess.run(
         [sys.executable, '-m', 'gnssrefl.invsnr_input', str(station).lower(),
          '-lat', repr(float(latitude)), '-lon', repr(float(longitude)), '-height', '0',
-         '-h2', repr(float(max_height_m))],
+         '-h2', repr(float(max_height_m)),
+         # invsnr_input stops at 15 degrees unless told; a station is given the 5 to 25 its engines work over
+         '-e1', repr(DEFAULT_ELEVATIONS[0]), '-e2', repr(DEFAULT_ELEVATIONS[1])],
         env={**os.environ, 'REFL_CODE': str(refl_code),
              'EXE': str(Path(refl_code) / 'exe'),
              'ORBITS': str(Path(refl_code) / 'orbits')},

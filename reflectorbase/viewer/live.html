@@ -315,6 +315,10 @@
   #rleft > .card > .body { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px; font-size: 12px; }
   @media (min-width: 641px) { #rleft { contain: size; } }
   @media (max-width: 640px) { #rleft > .card > .body { max-height: 420px; } }
+  /* with no map beside it the column has no height to take, so it keeps its own */
+  #replay-bottom.solo { grid-template-columns: 1fr; }
+  #replay-bottom.solo #rleft { contain: none; }
+  #replay-bottom.solo #rleft > .card > .body { max-height: 560px; }
   #rright[hidden] { display: none; }
   #replay-map { width: 100%; aspect-ratio: 1 / 1; min-height: min(360px, 27vh); max-height: min(560px, 42vh);
                 background: var(--panel); }
@@ -714,6 +718,9 @@ const GAUGE_GAP_SEC = 600;
 /** A reader of the gauge level on the antenna's datum at an instant, null where no samples closely bracket it. */
 function gaugeReader(s) {
   const t = s.gauge.t, level = s.gauge.level, offset = s.offset_m;
+  // A long window holds the gauge thinned, so its samples stand further apart than the gauge reads them; what
+  // counts as a gap widens with them. A real break in the gauge comes as an empty sample, which is never read across.
+  const gap = Math.max(GAUGE_GAP_SEC, t.length > 1 ? 3 * (t[t.length - 1] - t[0]) / (t.length - 1) : 0);
   return (at) => {
     let lo = 0, hi = t.length - 1;
     if (hi < 0 || at < t[0] || at > t[hi]) return null;
@@ -723,7 +730,7 @@ function gaugeReader(s) {
     }
     const a = level[lo], b = level[hi];
     if (a === null || a === undefined || b === null || b === undefined) return null;
-    if (t[hi] - t[lo] > GAUGE_GAP_SEC) return null;
+    if (t[hi] - t[lo] > gap) return null;
     const share = t[hi] === t[lo] ? 0 : (at - t[lo]) / (t[hi] - t[lo]);
     return a + (b - a) * share - offset;
   };
@@ -2365,6 +2372,7 @@ function renderReplayConfig(payload) {
   if (!config) {
     host.innerHTML = '<h2>Configuration used</h2><span style="color:var(--dim)">this run kept no record of the station files it was made with</span>';
     $('rright').hidden = true;
+    $('replay-bottom').classList.add('solo');
     $('replay-note').hidden = true;
     state.settle = null;
     return;
@@ -2491,6 +2499,7 @@ function drawReplayMask(invsnr) {
   const usable = window.L && invsnr && Number.isFinite(Number(invsnr.lat)) && Number.isFinite(Number(invsnr.lon))
     && (invsnr.elvlims || []).length >= 2 && (invsnr.azilims || []).length >= 2;
   $('rright').hidden = !usable;
+  $('replay-bottom').classList.toggle('solo', !usable);
   if (!usable || host.dataset.drawn) return;
   host.dataset.drawn = '1';
   const at = [Number(invsnr.lat), Number(invsnr.lon)];
