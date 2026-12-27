@@ -130,6 +130,7 @@
   .cell.has { cursor: pointer; }
   .cell.has:hover, .cell.on { outline: 2px solid var(--ink); outline-offset: 1px; }
   .cell.out { visibility: hidden; }
+  .year.ghost > .label { color: var(--dim); font-weight: 500; }
   /* choosing days to download: only a day with no data can be taken, so the rest stand back */
   #calendar.choosing .cell.has, #calendar.choosing .cell.ahead { opacity: .3; cursor: default; }
   #calendar.choosing .cell:not(.has):not(.ahead) { cursor: pointer; }
@@ -339,16 +340,19 @@ function renderLegend() {
   for (const cell of $('legend').querySelectorAll('[data-paint]')) paint(cell, cell.dataset.paint.split(' '));
 }
 
-/** Lay out a calendar in a host: a year to a row, newest first, with each day's square handed to ``decorate``. */
-function buildCalendar(host, days, decorate) {
+/** Lay out a calendar in a host: a year to a row, newest first, with each day's square handed to ``decorate``.
+    ``back`` adds every year from this one back to it, whether or not it holds anything. */
+function buildCalendar(host, days, decorate, back) {
   host.innerHTML = '';
-  const years = [...new Set(days.map((day) => day.year))].sort((a, b) => b - a);
+  const held = new Set(days.map((day) => day.year));
+  if (back) for (let year = new Date().getUTCFullYear(); year >= back; year--) held.add(year);
+  const years = [...held].sort((a, b) => b - a);
   const byDate = new Map(days.map((day) => [day.date, day]));
   for (const year of years) {
     const row = document.createElement('div');
-    row.className = 'year';
-    const held = days.filter((day) => day.year === year).length;
-    row.innerHTML = `<div class="label">${year}<small>${held} days</small></div>`;
+    const count = days.filter((day) => day.year === year).length;
+    row.className = count ? 'year' : 'year ghost';
+    row.innerHTML = `<div class="label">${year}<small>${count ? `${count} days` : 'no data'}</small></div>`;
     const right = document.createElement('div');
     right.className = 'grid';
     const months = document.createElement('div');
@@ -382,10 +386,11 @@ function buildCalendar(host, days, decorate) {
 }
 
 function renderCalendar() {
+  // while days are being chosen to download, the empty years back to 2000 are there to choose from
   buildCalendar($('calendar'), state.data.days, (cell, day) => {
     if (day) { cell.classList.add('has'); paintDay(cell, day); }
     if (runsOn(cell.dataset.date).length) cell.classList.add('run');
-  });
+  }, fetching.choosing ? FIRST_YEAR : null);
   renderLegend();
   markDay();
 }
@@ -441,6 +446,8 @@ function bindCalendar() {
 
 /** The days chosen to download, the day last pressed, and the poll of a download under way. */
 const fetching = { choosing: false, picked: new Set(), last: null, timer: null };
+//: The earliest year offered when days are chosen to download.
+const FIRST_YEAR = 2000;
 const todayUTC = () => new Date().toISOString().slice(0, 10);
 /** A day that can be downloaded: one with no data that has already come. */
 const fetchable = (iso) => !state.byDate.has(iso) && iso <= todayUTC();
@@ -463,6 +470,7 @@ function setChoosing(on) {
   $('fetch-idle').hidden = on;
   $('fetch-choose').hidden = !on;
   $('fetch-fail').textContent = '';
+  if (state.data) renderCalendar();
   paintFetch();
 }
 
