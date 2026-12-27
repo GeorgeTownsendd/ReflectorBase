@@ -475,8 +475,8 @@ function showDay(iso) {
                                          doy: Math.round((at - Date.UTC(at.getUTCFullYear(), 0, 1)) / 86400000) + 1 };
   state.day = iso;
   markDay();
-  $('day-title').textContent = iso;
-  $('day-sub').textContent = `day ${day.doy} of ${day.year}`;
+  $('day-title').textContent = `Metadata for ${iso}`;
+  $('day-sub').textContent = '';
   $('day-kinds').innerHTML = kindCard(day, 'archive') + kindCard(day, 'stream') + runsCard(iso);
 }
 
