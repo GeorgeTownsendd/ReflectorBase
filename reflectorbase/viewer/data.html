@@ -213,7 +213,7 @@
           <small id="fetch-fail" class="bad"></small>
           <span id="fetch-idle"><button id="select" title="choose days with no data, to download them">Select</button></span>
           <span id="fetch-choose" hidden>
-            <small>Shift-click to select a range</small>
+            <small>Click the first day, then the last</small>
             <b id="fetch-count">0 days</b>
             <button id="fetch-low" title="the archive's 30-second files" hidden>Download low rate</button>
             <button id="fetch-high" title="the archive's 1-second files, which are far larger" hidden>Download high rate</button>
@@ -481,7 +481,7 @@ function bindCalendar() {
 // ------------------------------------------------------------ downloading days
 
 /** The days chosen to download, the day last pressed, and the poll of a download under way. */
-const fetching = { choosing: false, picked: new Set(), last: null, kind: null, timer: null, over: null, shift: false };
+const fetching = { choosing: false, picked: new Set(), last: null, kind: null, open: false, timer: null, over: null };
 //: The earliest year offered when days are chosen to download.
 const FIRST_YEAR = 2000;
 const todayUTC = () => new Date().toISOString().slice(0, 10);
@@ -508,6 +508,7 @@ function setChoosing(on) {
   fetching.picked.clear();
   fetching.last = null;
   fetching.kind = null;
+  fetching.open = false;
   $('fetch-idle').hidden = on;
   $('fetch-choose').hidden = !on;
   $('fetch-fail').textContent = '';
@@ -517,8 +518,7 @@ function setChoosing(on) {
   paintFetch();
 }
 
-/** Every day of the kind being taken from the day last pressed to another, which is what a shift-press there takes.
-    Days of the other kind in between are passed over. */
+/** Every day of the first day's kind from it to another; days of the other kind in between are passed over. */
 function rangeTo(iso) {
   const days = [];
   if (!fetching.last) return days;
@@ -531,10 +531,10 @@ function rangeTo(iso) {
   return days;
 }
 
-/** While shift is held over a day, show what pressing it would take. */
+/** Once a first day is pressed, show what pressing the day under the pointer would take. */
 function paintPreview() {
   const over = fetching.over;
-  const shown = fetching.choosing && fetching.shift && over && fetching.last && kindOf(over) === kindOf(fetching.last)
+  const shown = fetching.choosing && fetching.open && over && kindOf(over) === kindOf(fetching.last)
     ? new Set(rangeTo(over)) : new Set();
   for (const cell of $('calendar').querySelectorAll('.cell.preview')) {
     if (!shown.has(cell.dataset.date)) cell.classList.remove('preview');
@@ -545,20 +545,22 @@ function paintPreview() {
   }
 }
 
-/** A press takes or lets go of one day; with shift it takes every like day from the last press to this one.
-    Empty and failed days are taken to download and days of data to replay, and the two are not mixed:
-    a press on the other kind starts again with it. */
+/** The first press takes a day and the second takes every like day from it to there; a press after that begins again.
+    Empty and failed days are taken to download and days of data to replay, and a range holds only the first day's kind. */
 function chooseDay(event) {
   const cell = event.target.closest('.cell[data-date]');
   const kind = cell && kindOf(cell.dataset.date);
   if (!kind) return;
   const iso = cell.dataset.date;
-  if (kind !== fetching.kind) { fetching.picked.clear(); fetching.last = null; fetching.kind = kind; }
-  if (event.shiftKey && fetching.last) for (const day of rangeTo(iso)) fetching.picked.add(day);
-  else if (fetching.picked.has(iso)) fetching.picked.delete(iso);
-  else fetching.picked.add(iso);
-  fetching.last = iso;
-  if (!fetching.picked.size) fetching.kind = null;
+  if (fetching.open && kind === fetching.kind) {
+    fetching.picked = new Set(rangeTo(iso));
+    fetching.open = false;
+  } else {
+    fetching.picked = new Set([iso]);
+    fetching.last = iso;
+    fetching.kind = kind;
+    fetching.open = true;
+  }
   paintFetch();
   paintPreview();
 }
@@ -707,17 +709,12 @@ function bindFetch() {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cancel: true }) }));
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && fetching.choosing && !document.querySelector('dialog[open]')) setChoosing(false);
-    if (event.key === 'Shift') { fetching.shift = true; paintPreview(); }
-  });
-  document.addEventListener('keyup', (event) => {
-    if (event.key === 'Shift') { fetching.shift = false; paintPreview(); }
   });
   $('calendar').addEventListener('mousemove', (event) => {
     const cell = event.target.closest('.cell[data-date]');
     const over = cell ? cell.dataset.date : null;
-    if (over === fetching.over && event.shiftKey === fetching.shift) return;
+    if (over === fetching.over) return;
     fetching.over = over;
-    fetching.shift = event.shiftKey;
     paintPreview();
   });
   $('calendar').addEventListener('mouseleave', () => { fetching.over = null; paintPreview(); });
