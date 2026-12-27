@@ -129,7 +129,7 @@
   .hatch { background-image: repeating-linear-gradient(45deg, var(--unknown) 0 2px, #e3e6ea 2px 4px); }
   #legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 11px; color: var(--dim); margin-top: 4px; }
   #legend .cell { display: inline-block; vertical-align: -1px; margin-right: 5px; cursor: default; }
-  #tip { position: fixed; z-index: 10; pointer-events: none; background: #16181d; color: #fff; font-size: 11px;
+  #tip { position: fixed; z-index: 2000; pointer-events: none; background: #16181d; color: #fff; font-size: 11px;
          padding: 5px 8px; border-radius: 5px; max-width: 320px; line-height: 1.5; }
   #tip[hidden] { display: none; }
   #tip b { font-weight: 650; }
@@ -440,7 +440,9 @@ function bindCalendar() {
     tip.innerHTML = tipFor(cell.dataset.date);
     tip.hidden = false;
     const box = tip.getBoundingClientRect();
-    tip.style.left = `${Math.min(event.clientX + 12, innerWidth - box.width - 8)}px`;
+    // the box sits to the right of the pointer, and to its left where the right would run into the map or the window
+    const edge = Math.min(innerWidth, $('calendar').getBoundingClientRect().right);
+    tip.style.left = `${Math.max(4, event.clientX + 12 + box.width > edge ? event.clientX - 12 - box.width : event.clientX + 12)}px`;
     tip.style.top = `${event.clientY + 16 + box.height > innerHeight ? event.clientY - box.height - 10 : event.clientY + 16}px`;
   });
   $('calendar').addEventListener('mouseleave', () => { tip.hidden = true; });
