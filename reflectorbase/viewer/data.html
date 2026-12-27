@@ -76,7 +76,7 @@
   .ringlab { background: none; border: 0; box-shadow: none; padding: 0;
              font: 10px ui-monospace, Menlo, monospace; color: #4b5563; }
   .ringlab::before { display: none; }
-  .foot input { width: 58px; font: inherit; padding: 1px 4px; border: 1px solid var(--line); border-radius: 4px; }
+  .foot[hidden] { display: none; }
   .spacer { margin-left: auto; }
   button.primary { background: var(--edge); border-color: var(--edge); color: #fff; font-weight: 600; }
   button.primary:hover { background: #1a5fd0; }
@@ -104,18 +104,22 @@
   #mask-fields label { display: inline-flex; gap: 5px; align-items: center; margin-right: 10px; font-size: 12px; }
   #mask-fields input { width: 64px; font: inherit; padding: 2px 5px; border: 1px solid var(--line); border-radius: 4px; }
   #mask-fields .row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-  #days-calendar { max-height: min(56vh, 520px); overflow: auto; padding-right: 6px; }
+  #days-calendar { max-height: min(56vh, 520px); width: min(790px, 88vw); overflow: auto; padding-right: 6px; }
   #days-calendar .cell { cursor: pointer; }
   #days-calendar .cell.sel { box-shadow: 0 0 0 2px var(--ink); }
 
   /* the calendar: a year to a row, a week to a column, Sunday at the top */
   #calendar { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px 0; }
   .year { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 12px; }
-  .year > .label { width: 74px; flex: none; font-weight: 650; padding-top: 14px; }
+  .year > .label { width: 56px; flex: none; font-weight: 650; padding-top: 14px; }
+  /* the weeks share the room there is, so a year fits a narrow window, and stop growing at the size they read best */
+  .year > .grid { flex: 1; min-width: 0; max-width: 700px; }
   .year > .label small { display: block; font-weight: 400; color: var(--dim); font-size: 11px; }
-  .months { display: grid; grid-auto-flow: column; grid-auto-columns: 13px; font-size: 10px; color: var(--dim);
-            height: 14px; white-space: nowrap; }
-  .weeks { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 11px); grid-auto-columns: 11px; gap: 2px; }
+  .months { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; font-size: 10px;
+            color: var(--dim); height: 14px; white-space: nowrap; }
+  .weeks { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, auto);
+           grid-auto-columns: minmax(0, 1fr); gap: 2px; }
+  .weeks .cell { width: auto; height: auto; aspect-ratio: 1 / 1; }
   .cell { width: 11px; height: 11px; border-radius: 2px; background: var(--none); }
   .cell.has { cursor: pointer; }
   .cell.has:hover, .cell.on { outline: 2px solid var(--ink); outline-offset: 1px; }
@@ -173,14 +177,7 @@
   <div id="top">
     <div id="tleft">
       <section class="card">
-        <h2>Station data <small id="span"></small>
-          <span class="segmented" id="view" role="group" aria-label="what the calendar colours by">
-            <button data-view="source">source</button>
-            <button data-view="orbit">orbit</button>
-            <button data-view="provenance">provenance</button>
-            <button data-view="sampling">sampling</button>
-          </span>
-        </h2>
+        <h2>Station data <small id="span"></small></h2>
         <div class="body">
           <div id="calendar"></div>
           <div class="foot"><div id="legend"></div></div>
@@ -282,7 +279,6 @@ const $ = (id) => document.getElementById(id);
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const VIEW_KEY = 'reflectorbase-data-view';
 
 const state = { station: '', data: null, byDate: new Map(), view: 'source', day: null };
 
@@ -314,28 +310,11 @@ function orbitClass(file) {
   return kinds.every((kind) => kind === 'rapid' || kind === 'final') ? 'after' : 'predicted';
 }
 
-/** What each view paints a file: a colour name of the stylesheet, or 'hatch' for what is not known. */
+/** How the calendar paints a file, by what made it, and the legend that says so. */
 const VIEWS = {
   source: {
     paint: (file, kind) => kind,
-    legend: [['archive', 'rinex2snr'], ['stream', 'stream2snr'],
-             ['archive stream', 'both']],
-  },
-  orbit: {
-    paint: (file) => ({ after: 'archive', predicted: 'stream', unknown: 'hatch' })[orbitClass(file)],
-    legend: [['archive', 'orbit computed after the day'], ['stream', 'orbit partly a prediction'],
-             ['hatch', 'orbit not known'], ['archive stream', 'two files, two orbits']],
-  },
-  provenance: {
-    paint: (file) => file.provenance && file.provenance.known ? 'third' : 'hatch',
-    legend: [['third', 'a log says how the file was made'], ['hatch', 'nothing says'],
-             ['third hatch', 'two files, one of each']],
-  },
-  sampling: {
-    paint: (file) => file.interval_sec === null ? 'hatch' : file.interval_sec <= 1 ? 'fine'
-      : file.interval_sec < 30 ? 'mid' : 'coarse',
-    legend: [['fine', '1 s or faster'], ['mid', 'between 1 s and 30 s'], ['coarse', '30 s or slower'],
-             ['hatch', 'not known'], ['coarse fine', 'two files, two rates']],
+    legend: [['archive', 'rinex2snr'], ['stream', 'stream2snr'], ['archive stream', 'both']],
   },
 };
 
@@ -380,6 +359,7 @@ function buildCalendar(host, days, decorate) {
     const held = days.filter((day) => day.year === year).length;
     row.innerHTML = `<div class="label">${year}<small>${held} days</small></div>`;
     const right = document.createElement('div');
+    right.className = 'grid';
     const months = document.createElement('div');
     months.className = 'months';
     const weeks = document.createElement('div');
@@ -425,9 +405,6 @@ const runsOn = (iso) => state.data.runs.filter((run) => run.first && run.first <
 function repaint() {
   for (const cell of $('calendar').querySelectorAll('.cell.has')) paintDay(cell, state.byDate.get(cell.dataset.date));
   renderLegend();
-  for (const button of $('view').querySelectorAll('button')) {
-    button.setAttribute('aria-pressed', String(button.dataset.view === state.view));
-  }
 }
 
 function markDay() {
@@ -470,13 +447,6 @@ function bindCalendar() {
   $('calendar').addEventListener('click', (event) => {
     const cell = event.target.closest('.cell.has, .cell.run');
     if (cell) showDay(cell.dataset.date);
-  });
-  $('view').addEventListener('click', (event) => {
-    const button = event.target.closest('button[data-view]');
-    if (!button) return;
-    state.view = button.dataset.view;
-    try { localStorage.setItem(VIEW_KEY, state.view); } catch (error) { /* not kept */ }
-    repaint();
   });
 }
 
@@ -679,7 +649,6 @@ const TILES_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyrig
 const TILES_NATIVE_ZOOM = 19, MAX_ZOOM = 21;
 const RANGE_RINGS_M = [25, 50, 100];
 const MASK_STYLE = { color: '#1f6feb', weight: 2, fillColor: '#1f6feb', fillOpacity: 0.3, opacity: 0.95, smoothFactor: 0 };
-const HEIGHT_KEY = 'reflectorbase-data-height';
 
 const chart = { map: null, station: null, layer: null, height: null, moved: false, fitting: false };
 
@@ -758,16 +727,15 @@ function fitMask() {
   chart.fitting = true;
   chart.map.invalidateSize();
   if (chart.layer && !chart.moved) {
-    chart.map.fitBounds(chart.layer.getBounds().extend(chart.map.options.antenna), { padding: [14, 14], maxZoom: MAX_ZOOM, animate: false });
+    chart.map.fitBounds(chart.layer.getBounds().extend(chart.map.options.antenna), { padding: [48, 48], maxZoom: MAX_ZOOM, animate: false });
   }
   chart.fitting = false;
 }
 
-/** The height the footprint is drawn for: the one typed for this station, else the middle of the mask's heights. */
+/** The height the footprint is drawn for: the middle of the mask's heights. */
 function drawnHeight() {
   const mask = state.data.mask;
-  if (chart.height && chart.height.station === state.station) return chart.height.metres;
-  return mask.heights ? Math.round(5 * (Number(mask.heights[0]) + Number(mask.heights[1]))) / 10 : 5;
+  return mask.heights ? (Number(mask.heights[0]) + Number(mask.heights[1])) / 2 : 5;
 }
 
 function renderMask() {
@@ -775,12 +743,10 @@ function renderMask() {
   $('mask-from').textContent = mask.file ? `from ${mask.file}` : 'no station file yet';
   const map = ensureMap(position);
   const height = drawnHeight();
-  const whole = mask.azimuths && mask.azimuths.length === 2 && sweepOf(mask.azimuths[0], mask.azimuths[1]) >= 360;
-  $('mask-foot').innerHTML = mask.elevations && mask.azimuths
-    ? `elevation <b>${pairs(mask.elevations, '°')}</b> · azimuth <b>${pairs(mask.azimuths, '°')}</b>`
-      + (whole ? ' <span style="color:var(--warn)">(every azimuth: no mask has been set)</span>' : '')
-      + ` · the ground it keeps, for a reflector <input id="mask-height" type="number" min="0.5" step="0.5" value="${height}"> m below the antenna`
-    : 'this station has no mask yet; one is written when it is first started, or set one with Edit mask';
+  // the map itself shows a mask; only its absence is put in words
+  const foot = $('mask-foot');
+  foot.hidden = Boolean(mask.elevations && mask.azimuths);
+  foot.textContent = foot.hidden ? '' : 'this station has no mask yet; set one with Edit mask';
   if (!map) return;
   if (chart.layer) { chart.layer.remove(); chart.layer = null; }
   if (!mask.elevations || !mask.azimuths) return;
@@ -922,7 +888,6 @@ async function saveMask() {
     const text = await response.text();
     if (!response.ok) throw new Error(text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() || String(response.status));
     $('mask-dialog').close();
-    chart.height = null;
     await load(state.station, state.day);
   } catch (error) {
     $('m-said').textContent = String(error.message || error);
@@ -1048,13 +1013,6 @@ function bindMask() {
   $('m-auto').addEventListener('click', autoMask);
   $('edit-mask').addEventListener('click', () => openMask(null));
   $('auto-mask').addEventListener('click', autoMask);
-  $('mask-foot').addEventListener('change', (event) => {
-    if (event.target.id !== 'mask-height') return;
-    const metres = Number(event.target.value);
-    if (!(metres > 0)) return;
-    chart.height = { station: state.station, metres };
-    renderMask();
-  });
   bindDays();
   // the map is laid out after the page first draws it, and again when the window changes
   if (window.ResizeObserver) new ResizeObserver(() => fitMask()).observe($('map'));
@@ -1173,8 +1131,6 @@ async function load(station, day) {
 }
 
 async function start() {
-  try { state.view = VIEWS[localStorage.getItem(VIEW_KEY)] ? localStorage.getItem(VIEW_KEY) : 'source'; }
-  catch (error) { /* the source view */ }
   bindCalendar();
   bindDay();
   bindMask();
