@@ -1032,6 +1032,10 @@ function ensureMap(position) {
   return map;
 }
 
+/** The closest zoom at which the map's scale bar, 120 pixels at most, still reads 50 m at a latitude. */
+const widestZoom = (latitude) =>
+  Math.floor(4 * Math.log2(156543.03 * Math.cos(latitude * Math.PI / 180) * 120 / 50)) / 4;
+
 /** Show the whole mask and the antenna, in whatever room the map has now. */
 function fitMask() {
   if (!chart.map) return;
@@ -1039,6 +1043,9 @@ function fitMask() {
   chart.map.invalidateSize();
   if (chart.layer && !chart.moved) {
     chart.map.fitBounds(chart.layer.getBounds().extend(chart.map.options.antenna), { padding: [48, 48], maxZoom: MAX_ZOOM, animate: false });
+    // and it opens no closer than where the scale bar reads 50 m, so the ground around the mask is in view
+    const widest = widestZoom(chart.map.options.antenna[0]);
+    if (chart.map.getZoom() > widest) chart.map.setZoom(widest, { animate: false });
   }
   chart.fitting = false;
 }

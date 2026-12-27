@@ -2525,6 +2525,9 @@ function drawReplayMask(invsnr) {
   const fit = () => {
     map.invalidateSize();
     map.fitBounds(mask.getBounds().extend(at), { padding: [48, 48], maxZoom: MAX_ZOOM, animate: false });
+    // no closer than where the scale bar reads 50 m, as the Config page opens its map
+    const widest = Math.floor(4 * Math.log2(156543.03 * Math.cos(at[0] * Math.PI / 180) * 120 / 50)) / 4;
+    if (map.getZoom() > widest) map.setZoom(widest, { animate: false });
   };
   setTimeout(fit, 0);
   if (window.ResizeObserver) new ResizeObserver(fit).observe(host);
