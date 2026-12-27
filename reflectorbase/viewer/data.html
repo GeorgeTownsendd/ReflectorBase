@@ -479,6 +479,8 @@ function setChoosing(on) {
   $('fetch-idle').hidden = on;
   $('fetch-choose').hidden = !on;
   $('fetch-fail').textContent = '';
+  // choosing days to download is another thing than looking at one, so the day on show is let go
+  if (on && state.data) clearDay();
   if (state.data) renderCalendar();
   paintFetch();
 }
@@ -662,6 +664,15 @@ function runsCard(iso) {
       + `<td>${esc(run.engine || 'not named')}</td><td>${esc(run.first)} to ${esc(run.last)}</td>`
       + `<td>${run.finished ? 'finished ' + esc(when(run.finished).slice(0, 16)) : 'not finished'}</td></tr>`).join('')
     + '</table></div>';
+}
+
+/** Leave no day chosen, and say how to choose one. */
+function clearDay() {
+  state.day = null;
+  markDay();
+  $('day-title').textContent = 'Metadata for yyyy-mm-dd';
+  $('day-sub').textContent = '';
+  $('day-kinds').innerHTML = '<span class="dim">Click on a day for more information</span>';
 }
 
 function showDay(iso) {
@@ -1192,9 +1203,7 @@ async function load(station, day) {
   }).catch(() => {});
   renderMask();
   // a day is kept only across a save made on this page; a page opened or refreshed starts with none chosen
-  $('day-title').textContent = 'Metadata for yyyy-mm-dd';
-  $('day-sub').textContent = '';
-  $('day-kinds').innerHTML = '<span class="dim">Click on a day for more information</span>';
+  clearDay();
   history.replaceState(null, '', `/data?station=${encodeURIComponent(station)}`);
   if (day && (state.byDate.has(day) || runsOn(day).length || state.failed.has(day))) showDay(day);
 }
