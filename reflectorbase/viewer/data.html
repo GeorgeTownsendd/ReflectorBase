@@ -506,14 +506,10 @@ function bindDay() {
 function renderTiles() {
   const days = state.data.days;
   const count = (test) => days.filter(test).length;
-  const files = days.flatMap((day) => ['archive', 'stream'].filter((kind) => day[kind]).map((kind) => day[kind]));
-  const known = files.filter((file) => file.provenance.known).length;
-  const total = files.reduce((sum, file) => sum + file.bytes, 0);
+  const total = days.reduce((sum, day) => sum + (day.archive ? day.archive.bytes : 0) + (day.stream ? day.stream.bytes : 0), 0);
   const tiles = [
-    [days.length, 'days held'],
-    [count((day) => day.archive), 'archive days'],
-    [count((day) => day.stream), 'stream days'],
-    [files.length ? `${Math.round(100 * known / files.length)}%` : '—', `of ${files.length} files with logged provenance`],
+    [count((day) => day.archive), 'archived days'],
+    [count((day) => day.stream), 'streamed days'],
     [bytes(total), 'on disk'],
   ];
   $('tiles').innerHTML = tiles.map(([value, label]) => `<div class="tile"><b>${esc(value)}</b><span>${esc(label)}</span></div>`).join('');
