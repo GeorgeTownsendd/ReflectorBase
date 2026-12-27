@@ -173,7 +173,7 @@
   <div id="top">
     <div id="tleft">
       <section class="card">
-        <h2>Days held <small id="span"></small>
+        <h2>Station data <small id="span"></small>
           <span class="segmented" id="view" role="group" aria-label="what the calendar colours by">
             <button data-view="source">source</button>
             <button data-view="orbit">orbit</button>
@@ -250,8 +250,6 @@
           <label>to <input id="m-h2" type="number" min="0" step="0.1"></label>
         </fieldset>
         <p class="said" id="m-note"></p>
-        <p class="said">Drag the handles on the sky, or type. The dashed outline is the mask as saved. An azimuth
-          region that begins at a higher azimuth than it ends passes through north.</p>
       </div>
     </div>
   </div>
@@ -366,7 +364,7 @@ function paintDay(cell, day) {
 function renderLegend() {
   $('legend').innerHTML = VIEWS[state.view].legend.map(([names, label]) =>
     `<span><span class="cell" data-paint="${esc(names)}"></span>${esc(label)}</span>`).join('')
-    + '<span><span class="cell"></span>nothing held</span>'
+    + '<span><span class="cell"></span>no data</span>'
     + '<span><span class="cell run"></span>dark edge: a run holds estimates for the day</span>';
   for (const cell of $('legend').querySelectorAll('[data-paint]')) paint(cell, cell.dataset.paint.split(' '));
 }
@@ -445,7 +443,7 @@ function tipFor(iso) {
   const title = `<b>${esc(iso)}</b> · day ${Math.round((date - Date.UTC(date.getUTCFullYear(), 0, 1)) / 86400000) + 1}`;
   const covering = runsOn(iso).length;
   const estimated = covering ? `<br>estimated by ${covering} run${covering === 1 ? '' : 's'}` : '';
-  if (!day) return `${title}<br>nothing held${estimated}`;
+  if (!day) return `${title}<br>no data${estimated}`;
   const lines = [title];
   for (const kind of ['archive', 'stream']) {
     const file = day[kind];
@@ -601,7 +599,7 @@ function renderTiles() {
     [bytes(total), 'on disk'],
   ];
   $('tiles').innerHTML = tiles.map(([value, label]) => `<div class="tile"><b>${esc(value)}</b><span>${esc(label)}</span></div>`).join('');
-  $('span').textContent = days.length ? `${days[0].date} to ${days[days.length - 1].date}` : 'nothing held';
+  $('span').textContent = days.length ? `${days[0].date} to ${days[days.length - 1].date}` : 'no data';
 }
 
 function renderYears() {
