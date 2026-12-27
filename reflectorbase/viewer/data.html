@@ -202,7 +202,7 @@
   </div>
 
   <section class="card" id="day">
-    <h2><span id="day-title">A day</span> <small id="day-sub">choose a day on the calendar</small></h2>
+    <h2><span id="day-title">Day</span> <small id="day-sub"></small></h2>
     <div class="body"><div class="kinds" id="day-kinds"></div></div>
   </section>
 
@@ -478,7 +478,6 @@ function showDay(iso) {
   $('day-title').textContent = iso;
   $('day-sub').textContent = `day ${day.doy} of ${day.year}`;
   $('day-kinds').innerHTML = kindCard(day, 'archive') + kindCard(day, 'stream') + runsCard(iso);
-  history.replaceState(null, '', `/data?station=${encodeURIComponent(state.station)}&day=${iso}`);
 }
 
 function bindDay() {
@@ -985,12 +984,12 @@ async function load(station, day) {
   renderCalendar();
   repaint();
   renderMask();
-  $('day-title').textContent = 'A day';
-  $('day-sub').textContent = 'choose a day on the calendar';
-  $('day-kinds').innerHTML = '';
-  const chosen = day && state.byDate.has(day) ? day : (data.days.length ? data.days[data.days.length - 1].date : null);
-  if (chosen) showDay(chosen);
-  else history.replaceState(null, '', `/data?station=${encodeURIComponent(station)}`);
+  // a day is kept only across a save made on this page; a page opened or refreshed starts with none chosen
+  $('day-title').textContent = 'Day';
+  $('day-sub').textContent = '';
+  $('day-kinds').innerHTML = '<span class="dim">Click on a day for more information</span>';
+  history.replaceState(null, '', `/data?station=${encodeURIComponent(station)}`);
+  if (day && (state.byDate.has(day) || runsOn(day).length)) showDay(day);
 }
 
 async function start() {
@@ -1000,7 +999,7 @@ async function start() {
   const query = new URLSearchParams(location.search);
   const asked = (query.get('station') || '').toLowerCase();
   // the asked station is read at once, beside the list that fills the menu
-  if (asked) load(asked, query.get('day'));
+  if (asked) load(asked, null);
   let listing;
   try { listing = await getJSON('/api/data'); }
   catch (error) { $('fail').textContent = String(error.message || error); return; }
