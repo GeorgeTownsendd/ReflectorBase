@@ -953,8 +953,7 @@ async function autoMask() {
   const held = state.data.days.map((day) => day.date);
   if (!held.length) { openMask(null); $('m-said').textContent = 'no SNR day is held to find a mask from'; return; }
   const chosen = await pickDays({
-    title: 'Days to find a mask from',
-    note: 'gnssrefl reads the SNR days held within the range; a week of a tidal site is usually enough',
+    title: 'Auto Site Mask: Choose at least 7 days of data',
     most: 31, first: held[Math.max(0, held.length - 7)], last: held[held.length - 1] });
   if (!chosen) return;
   if (!$('mask-dialog').open) openMask(null);
