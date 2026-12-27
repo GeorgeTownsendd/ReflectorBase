@@ -209,7 +209,6 @@
   <nav>
     <a href="/stations">Station Map</a>
     <a href="/live" id="nav-live">Live</a>
-    <a href="/replay" id="nav-replay">Replay</a>
   </nav>
   <select id="station" aria-label="station"></select>
   <a href="/data" id="gear" class="gear on" title="Config" aria-label="Config"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></a>
@@ -734,7 +733,8 @@ function dateRange(run) {
 function runLink(run) {
   const live = replaying.streaming === run.name || run.state === 'streaming';
   const href = live ? `/live?station=${encodeURIComponent(state.station)}` : `/live?run=${encodeURIComponent(run.name)}`;
-  return `<a class="runlink" href="${href}">${esc(run.name)}</a>`;
+  // a replay opens in a tab of its own, beside the page it was made from
+  return `<a class="runlink" href="${href}"${live ? '' : ' target="_blank" rel="noopener"'}>${esc(run.name)}</a>`;
 }
 
 /** The state of a run in a few words, with a live dot while it runs. */

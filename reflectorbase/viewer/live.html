@@ -28,6 +28,7 @@
            border: 1px solid var(--line); border-radius: 5px; background: #fff; text-decoration: none; }
   a.gear:hover { background: var(--panel); color: var(--ink); }
   a.gear.on { color: var(--edge); border-color: #bcd4f7; background: #f2f7ff; }
+  nav a[hidden] { display: none; }
   nav a.on { color: var(--edge); border-color: #bcd4f7; background: #f2f7ff; font-weight: 600; }
   /* A narrow window keeps the top bar and the Fresnel heading on one line each. */
   @media (max-width: 1180px) {
@@ -343,7 +344,7 @@
   <nav>
     <a href="/stations">Station Map</a>
     <a href="/live" id="nav-live" class="on">Live</a>
-    <a href="/replay" id="nav-replay">Replay</a>
+    <a id="nav-replay" hidden>Replay</a>
   </nav>
   <select id="station"></select>
   <a href="/data" id="gear" class="gear" title="Config" aria-label="Config"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></a>
@@ -2658,7 +2659,10 @@ async function start() {
   if (REPLAY) {
     // a run needs no station chosen: it is read at once, and the list only says whose station it is
     document.body.classList.add('replay');
+    // the menu names a replay only while one is on show
     $('nav-live').classList.remove('on');
+    $('nav-replay').hidden = false;
+    $('nav-replay').href = location.href;
     $('nav-replay').classList.add('on');
     state.station = REPLAY;
     state.hideSettle = true;

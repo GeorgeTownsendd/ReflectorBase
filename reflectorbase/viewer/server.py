@@ -104,14 +104,6 @@ class Application:
         found.sort(key=lambda run: (run['running'], run.get('modified') or '9'), reverse=True)
         return {'runs': found}
 
-    def newest_replay(self) -> str | None:
-        """The name of the replay written to last, or None when there is none."""
-        try:
-            made = list(self.replays_root.glob('*/run_metadata.json'))
-            return max(made, key=lambda path: path.stat().st_mtime).parent.name if made else None
-        except OSError:
-            return None
-
     def data_stations(self) -> dict[str, Any]:
         """The stations that hold any SNR file, and the instance's own stations whether they do or not."""
         held = inventory.stations(self.refl_code)
@@ -136,14 +128,6 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if route in ('/', '/live', '/live.html'):
                 return self.send_file(HERE / 'live.html', 'text/html; charset=utf-8')
-            if route == '/replay':
-                # the newest replay there is, or the page replays are made from when there is none
-                newest = self.application.newest_replay()
-                self.send_response(302)
-                self.send_header('Location', f'/live?run={newest}' if newest else '/data')
-                self.send_header('Content-Length', '0')
-                self.end_headers()
-                return
             if route in ('/data', '/data.html'):
                 return self.send_file(HERE / 'data.html', 'text/html; charset=utf-8')
             if route == '/api/data':
