@@ -482,32 +482,20 @@ function bindCalendar() {
 
 // ------------------------------------------------------------------ one day
 
-function orbitLine(orbit) {
-  return `<div><span class="mono">${esc(orbit.file)}</span><br>`
-    + `<span class="dim">${esc(orbit.title)}${orbit.note ? ', ' + esc(orbit.note) : ''}`
-    + (orbit.start ? `; starts ${esc(when(orbit.start))} and runs ${esc(orbit.hours)} h` : '')
-    + `; ${orbit.on_disk ? 'still on disk' : 'no longer on disk'}</span></div>`;
-}
+const orbitLine = (orbit) => `<div class="mono">${esc(orbit.file)}</div>`;
 
-/** The rows of what is known of how a file was made, leaving out what no log says. */
+/** The few things a log says of how a file was made, leaving out what no log says. */
 function provenanceRows(kind, told) {
   const rows = [];
   const add = (label, value) => { if (value !== undefined && value !== null && value !== '') rows.push([label, value]); };
   if (kind === 'archive') {
     add('RINEX', told.rinex ? `<span class="mono">${esc(told.rinex)}</span>` : '');
-    add('downloaded as', told.rinex_downloaded && told.rinex_downloaded !== told.rinex
-      ? `<span class="mono">${esc(told.rinex_downloaded)}</span>` : '');
     add('archive', esc(told.archive));
-    add('receiver rate', esc(told.rate));
-    add('decimation', told.decimation === undefined ? '' : (Number(told.decimation) ? `${esc(told.decimation)} s` : 'none'));
-    add('orbit option', told.orbit_option ? esc(told.orbit_option)
-      + (told.orbit_tried ? ` <span class="dim">(tried ${esc(told.orbit_tried.join(', then '))})</span>` : '') : '');
-    add('orbit', told.orbit ? orbitLine(told.orbit) : '');
+    add('orbit', told.orbit ? orbitLine(told.orbit) : esc(told.orbit_option));
     add('gnssrefl', esc(told.gnssrefl));
   } else {
     add('from', told.source ? `<span class="mono">${esc(told.source)}</span>` : '');
-    add('opened', (told.opened || []).map((one) => esc(when(one))).join('<br>'));
-    add('orbits in use', (told.orbits || []).map(orbitLine).join(''));
+    add('orbit', (told.orbits || []).map(orbitLine).join(''));
   }
   return rows;
 }
@@ -516,25 +504,21 @@ function kindCard(day, kind) {
   const file = day[kind];
   const title = kind === 'archive' ? 'Archive' : 'Stream';
   const swatch = `<span class="cell" style="background:var(--${kind})"></span>`;
-  if (!file) {
-    return `<div class="kind absent"><h3>${swatch}${title}</h3>no ${kind} file is held for this day</div>`;
-  }
+  if (!file) return `<div class="kind absent"><h3>${swatch}${title}</h3>no data</div>`;
   const told = file.provenance || {};
   const rows = [
     ['file', `<span class="mono">${esc(file.path)}</span>`],
-    ['size', esc(bytes(file.bytes)) + (file.compressed ? ' compressed' : ', still being written or never closed')],
+    ['size', esc(bytes(file.bytes))],
     ['written', esc(when(file.written))],
     ['sampling', esc(interval(file.interval_sec))],
     ...provenanceRows(kind, told),
   ];
+  if (!told.known) rows.push(['provenance', 'unknown']);
   const logs = (told.logs || []).map((log) =>
     `<button data-log="${esc(log)}">${esc({ translation: "gnssrefl's log", download: 'download transcript',
                                              stream: 'stream log' }[log])}</button>`).join('');
-  return `<div class="kind"><h3>${swatch}${title}`
-    + `<span class="badge ${told.known ? 'known' : 'unknown'}">${told.known ? 'provenance logged' : 'provenance unknown'}</span></h3>`
+  return `<div class="kind"><h3>${swatch}${title}</h3>`
     + `<table>${rows.map(([label, value]) => `<tr><th>${esc(label)}</th><td>${value}</td></tr>`).join('')}</table>`
-    + (told.note ? `<p class="note">${esc(told.note)}</p>` : '')
-    + (!told.known && !told.note ? '<p class="note">no log beside this file says how it was made</p>' : '')
     + (logs ? `<div class="logs">${logs}</div>` : '') + '<pre class="log" hidden></pre></div>';
 }
 
@@ -543,14 +527,14 @@ function runsCard(iso) {
   const covering = runsOn(iso);
   const swatch = '<span class="cell run" style="background:#fff"></span>';
   if (!covering.length) {
-    return `<div class="kind absent" style="grid-column:1/-1"><h3>${swatch}Estimates</h3>no run holds estimates for this day</div>`;
+    return `<div class="kind absent" style="grid-column:1/-1"><h3>${swatch}Estimates</h3>no data</div>`;
   }
   return `<div class="kind" style="grid-column:1/-1"><h3>${swatch}Estimates <span class="badge">${covering.length} run${covering.length === 1 ? '' : 's'}</span></h3>`
     + '<table class="grid"><thead><tr><th>run</th><th>kind</th><th>engine</th><th>covers</th><th>state</th></tr></thead>'
     + covering.map((run) => `<tr><td class="mono">${esc(run.name)}</td><td>${esc(run.kind)}</td>`
       + `<td>${esc(run.engine || 'not named')}</td><td>${esc(run.first)} to ${esc(run.last)}</td>`
       + `<td>${run.finished ? 'finished ' + esc(when(run.finished).slice(0, 16)) : 'not finished'}</td></tr>`).join('')
-    + '</table><p class="note">Replays made from this page will be listed here once they exist.</p></div>';
+    + '</table></div>';
 }
 
 function showDay(iso) {
