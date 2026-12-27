@@ -193,7 +193,6 @@
       <section class="card">
         <h2>Station mask <small id="mask-from"></small>
           <span class="spacer"></span>
-          <button id="auto-mask" title="let gnssrefl propose a mask from days of SNR already held">Auto mask</button>
           <button id="edit-mask" title="set the elevations and azimuths by hand">Edit mask</button>
         </h2>
         <div id="map"></div>
@@ -789,7 +788,7 @@ async function autoMask() {
     most: 31, first: held[Math.max(0, held.length - 7)], last: held[held.length - 1] });
   if (!chosen) return;
   if (!$('mask-dialog').open) openMask(null);
-  for (const id of ['m-auto', 'm-save', 'auto-mask']) $(id).disabled = true;
+  for (const id of ['m-auto', 'm-save']) $(id).disabled = true;
   $('m-said').className = 'said';
   $('m-said').textContent = `gnssrefl's auto_mask is starting on ${chosen[0]} to ${chosen[1]}...`;
   const bar = $('m-progress');
@@ -822,7 +821,7 @@ async function autoMask() {
     $('m-said').className = 'said bad';
   } finally {
     bar.hidden = true;
-    for (const id of ['m-auto', 'm-save', 'auto-mask']) $(id).disabled = false;
+    for (const id of ['m-auto', 'm-save']) $(id).disabled = false;
   }
 }
 
@@ -897,7 +896,6 @@ function bindMask() {
   $('m-save').addEventListener('click', saveMask);
   $('m-auto').addEventListener('click', autoMask);
   $('edit-mask').addEventListener('click', () => openMask(null));
-  $('auto-mask').addEventListener('click', autoMask);
   bindDays();
   // the map is laid out after the page first draws it, and again when the window changes
   if (window.ResizeObserver) new ResizeObserver(() => fitMask()).observe($('map'));
