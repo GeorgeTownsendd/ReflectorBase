@@ -933,6 +933,20 @@ const WINDOWS = [[21600, '6h'], [43200, '12h'], [86400, '24h'], [172800, '48h']]
 
 /** The window switch, which the water level header carries at its right. */
 function windowSwitch() {
+  if (REPLAY) {
+    // a run is shown whole, so in place of the windows it has one switch: its bootstrap days in view or out of it
+    const button = document.createElement('button');
+    button.id = 'settle-switch';
+    button.className = 'yreset';
+    button.addEventListener('click', () => {
+      state.hideSettle = !state.hideSettle;
+      state.autoWindow = true;
+      paintSettleSwitch();
+      setFollow(true);
+    });
+    setTimeout(paintSettleSwitch, 0);
+    return button;
+  }
   const host = document.createElement('span');
   host.className = 'segmented mini';
   host.id = 'window';
@@ -941,6 +955,14 @@ function windowSwitch() {
   host.innerHTML = WINDOWS.map(([seconds, label]) =>
     `<button data-sec="${seconds}">${label}</button>`).join('');
   return host;
+}
+
+/** The bootstrap switch says what pressing it does, and is there only for a run that has bootstrap days. */
+function paintSettleSwitch() {
+  const button = $('settle-switch');
+  if (!button) return;
+  button.hidden = !state.settle;
+  button.textContent = state.hideSettle ? 'Show bootstrap' : 'Hide bootstrap';
 }
 
 /** A plot's header: its name, which folds the plot; its key values, shown
@@ -1123,7 +1145,11 @@ function recallWindow() {
 function growWindow() {
   if (!state.autoWindow) return;
   // a run is shown whole, however long it is, until a window is chosen
-  if (REPLAY) { state.windowSec = Math.max(3600, state.span[1] - state.span[0]); paintWindow(); return; }
+  if (REPLAY) {
+    const from = state.hideSettle && state.settle ? Math.max(state.span[0], state.settle[1]) : state.span[0];
+    state.windowSec = Math.max(3600, state.span[1] - from);
+    return;
+  }
   const starts = [state.span[0], state.dataStart].filter((one) => one > 0);
   const reach = latest() - Math.min(...starts);
   const width = [172800, 86400, 43200].find((one) => reach >= one) || 21600;
@@ -2300,6 +2326,7 @@ function renderReplayConfig(payload) {
   $('replay-note').hidden = !settle;
   if (JSON.stringify(settle) !== JSON.stringify(state.settle)) {
     state.settle = settle;
+    paintSettleSwitch();
     for (const entry of state.charts) entry.chart.redraw(false);
   }
   if (host.dataset.run === run && host.dataset.files === String(Object.keys(config.files || {}).length)) return;
@@ -2362,8 +2389,7 @@ function histogram(told, colour, label) {
       + `<text x="${x(tick)}" y="${y(0) + 15}" text-anchor="middle" font-size="10" fill="#6b7280">${tick}</text>`;
   }
   return `<div><div><span class="swatch2" style="background:${colour}"></span>${esc(label)} <span style="color:var(--dim)">(cm)</span></div>`
-    + `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)} errors">${svg}</svg>`
-    + `<div style="color:var(--dim)">${beyond ? `${beyond} beyond ±${reach} cm · ` : ''}dashed: a normal spread of ${sigma.toFixed(1)} cm</div></div>`;
+    + `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)} errors">${svg}</svg></div>`;
 }
 
 /** The run against its gauge: the measures ``reflectorbase score`` takes, and how the errors are spread. */
@@ -2387,9 +2413,7 @@ function renderReplayStats(payload) {
   const measures = [['estimates', 'count', 0], ['RMSE, cm', 'rmse_cm', 1], ['median error, cm', 'median_cm', 1],
                     ['95% within, cm', 'p95_cm', 1], ['99% within, cm', 'p99_cm', 1], ['largest, cm', 'max_cm', 1],
                     ['over 25 cm, %', 'over_25cm_pct', 2], ['best lag, min', 'best_lag_min', 0]];
-  const window = (stats.window_utc || []).map((one) => one.replace('T', ' ').replace(/:00Z$/, '').replace('Z', '')).join(' to ');
   host.innerHTML = head('')
-    + `<div style="color:var(--dim);margin-bottom:6px">against the tide gauge, ${esc(window)} UTC, each series less its own median error</div>`
     + `<table><thead><tr><th></th>${series.map(([name]) => `<th>${name}</th>`).join('')}</tr></thead>`
     + measures.map(([label, field, digits]) => `<tr><th>${label}</th>`
       + series.map(([name]) => `<td class="num">${fixed(stats.series[name][field], digits)}</td>`).join('') + '</tr>').join('')
