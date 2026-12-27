@@ -295,21 +295,6 @@ const when = (stamp) => stamp ? stamp.replace('T', ' ').replace('Z', ' UTC') : '
 
 // ------------------------------------------------------------- the calendar
 
-/** The orbit a file was made with, as far as its logs say: 'after' the day, 'predicted', or 'unknown'. */
-function orbitClass(file) {
-  if (!file) return null;
-  const told = file.provenance || {};
-  const orbits = told.orbits || (told.orbit ? [told.orbit] : []);
-  const kinds = orbits.map((one) => one.kind);
-  if (!kinds.length) {
-    // the option names the product even where the log does not name the file
-    if (told.orbit_option === 'gnss') return 'after';
-    if (told.orbit_option === 'wum2') return 'predicted';
-    return 'unknown';
-  }
-  return kinds.every((kind) => kind === 'rapid' || kind === 'final') ? 'after' : 'predicted';
-}
-
 /** How the calendar paints a file, by what made it, and the legend that says so. */
 const VIEWS = {
   source: {
@@ -413,23 +398,18 @@ function markDay() {
   if (cell) cell.classList.add('on');
 }
 
-/** What a square says when pointed at: the day, and each file's rate and whether its making is known. */
+/** What a square says when pointed at: the day, what made each file and how often it is sampled. */
 function tipFor(iso) {
   const day = state.byDate.get(iso);
   const date = new Date(iso + 'T00:00:00Z');
-  const title = `<b>${esc(iso)}</b> · day ${Math.round((date - Date.UTC(date.getUTCFullYear(), 0, 1)) / 86400000) + 1}`;
-  const covering = runsOn(iso).length;
-  const estimated = covering ? `<br>estimated by ${covering} run${covering === 1 ? '' : 's'}` : '';
-  if (!day) return `${title}<br>no data${estimated}`;
-  const lines = [title];
-  for (const kind of ['archive', 'stream']) {
-    const file = day[kind];
-    if (!file) continue;
-    const orbit = { after: 'orbit after the day', predicted: 'orbit partly predicted', unknown: 'orbit not known' }[orbitClass(file)];
-    lines.push(`${kind}: ${interval(file.interval_sec)}, ${bytes(file.bytes)}, ${orbit}, `
-               + (file.provenance.known ? 'provenance logged' : 'provenance unknown'));
+  const lines = [`<b>${esc(iso)}</b> · day ${Math.round((date - Date.UTC(date.getUTCFullYear(), 0, 1)) / 86400000) + 1}`];
+  if (!day) lines.push('no data');
+  for (const [kind, made] of [['archive', 'rinex2snr'], ['stream', 'stream2snr']]) {
+    if (day && day[kind]) lines.push(`${made}, ${interval(day[kind].interval_sec)}`);
   }
-  return lines.join('<br>') + estimated;
+  const covering = runsOn(iso).length;
+  if (covering) lines.push(`${covering} run${covering === 1 ? '' : 's'}`);
+  return lines.join('<br>');
 }
 
 function bindCalendar() {
