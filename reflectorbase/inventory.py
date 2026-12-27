@@ -454,6 +454,11 @@ def _run_days(path: Path, metadata: dict[str, Any]) -> tuple[str | None, str | N
             return _day(int(pair[0]), int(pair[1]))
         except (TypeError, ValueError, IndexError):
             return None
+    # A run made from a range of days is named for them, and the name is what it was given: an engine
+    # may date its first publish a moment before the first day's midnight.
+    named = re.search(r'_(\d{4}-\d\d-\d\d)_(\d{4}-\d\d-\d\d)(?:_|$)', path.name)
+    if named and named[1] <= named[2]:
+        return named[1], named[2]
     last = told(metadata.get('end_day'))
     first = told(metadata.get('start_day'))
     if first is None:
@@ -483,6 +488,14 @@ def runs(runs_root: Path, station: str) -> list[dict[str, Any]]:
             'finished': metadata.get('finished_at_utc'),
             'modified': _stamp((path / 'run_metadata.json').stat().st_mtime),
         })
+    return found
+
+
+def all_runs(runs_root: Path, replays_root: Path | None, station: str) -> list[dict[str, Any]]:
+    """The runs of the live stations and the replays kept apart from them, as one list."""
+    found = runs(runs_root, station)
+    if replays_root is not None:
+        found += runs(replays_root, station)
     return found
 
 
@@ -546,7 +559,8 @@ def _failures(refl_code: Path, station: str) -> dict[str, Any]:
     return days if isinstance(days, dict) else {}
 
 
-def inventory(refl_code: Path, runs_root: Path, station: str, stream_log: Path | None = None) -> dict[str, Any]:
+def inventory(refl_code: Path, runs_root: Path, station: str, stream_log: Path | None = None,
+              replays_root: Path | None = None) -> dict[str, Any]:
     """Everything held for one station: its days of SNR and what made them, its orbits, its mask and its runs."""
     station = station.lower()
     if not STATION.match(station):
@@ -598,7 +612,7 @@ def inventory(refl_code: Path, runs_root: Path, station: str, stream_log: Path |
         'position': position_of(config),
         'sampling': sampling,
         'orbits': orbit_summary(held),
-        'runs': runs(runs_root, station),
+        'runs': all_runs(runs_root, replays_root, station),
     }
 
 

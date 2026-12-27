@@ -23,7 +23,7 @@ except ImportError:
 from .. import engines, inventory, products, workspace
 from datetime import date, datetime, timezone
 
-from ..manage import download, masks, services
+from ..manage import download, masks, replays, services
 
 HERE = Path(__file__).resolve().parent
 #: What a file of an engine's own viewer is served as, by its suffix; no other file is served.
@@ -70,8 +70,35 @@ class Application:
         self.refl_code = workspace.root() / 'data' / 'refl_code'
         self.runs_root = workspace.root() / 'data' / 'runs'
         self.stream_log = workspace.root() / 'data' / 'stream2snr.log'
+        #: Replays run into a folder of their own, apart from the runs of the live stations.
+        self.replays_root = workspace.root() / 'data' / 'replays'
+        self.replays = replays.Replays(self.refl_code, self.replays_root)
         #: The newest discovery of a mask for each station, running or done.
         self.discoveries: dict[str, masks.Discovery] = {}
+
+    def runs(self, station: str) -> dict[str, Any]:
+        """Every run held for a station, newest first, each with whether it is running now and how far it has got."""
+        found = inventory.all_runs(self.runs_root, self.replays_root, station)
+        started = self.replays.status(station)
+        session = self.live.sessions.status(station)
+        streaming = session.get('run') if session.get('state') in self.live.sessions.BUSY else None
+        for run in found:
+            told = started.get(run['name'])
+            run['running'] = run['name'] == streaming or bool(told and told['state'] in ('waiting', 'running'))
+            if told:
+                run.update(state=told['state'], processed=told['processed'], total=told['total'], message=told['message'])
+            elif run['name'] == streaming:
+                run['state'] = 'streaming'
+        listed = {run['name'] for run in found}
+        # a replay only just started has written nothing yet, and is listed all the same
+        for name, told in started.items():
+            if name not in listed and told['state'] in ('waiting', 'running', 'failed'):
+                found.append({'name': name, 'kind': 'replay', 'engine': engines.current().name, 'first': None, 'last': None,
+                              'finished': None, 'modified': None, 'running': told['state'] != 'failed',
+                              'state': told['state'], 'processed': told['processed'], 'total': told['total'],
+                              'message': told['message']})
+        found.sort(key=lambda run: (run['running'], run.get('modified') or '9'), reverse=True)
+        return {'runs': found}
 
     def data_stations(self) -> dict[str, Any]:
         """The stations that hold any SNR file, and the instance's own stations whether they do or not."""
@@ -154,6 +181,8 @@ class Handler(BaseHTTPRequestHandler):
                 if action == 'stop':
                     return self.send_json(self.application.live.stop(station))
             self.send_error(404, 'no such route')
+        except KeyError as error:
+            self.send_error(404, f'not found: {error}')
         except ValueError as error:
             self.send_error(400, str(error))
         except RuntimeError as error:
@@ -205,14 +234,18 @@ class Handler(BaseHTTPRequestHandler):
         station, _, action = tail.partition('/')
         application = self.application
         if action == '':
-            told = inventory.inventory(
-                application.refl_code, application.runs_root, station, application.stream_log)
+            told = inventory.inventory(application.refl_code, application.runs_root, station,
+                                       application.stream_log, application.replays_root)
             if told['position'] is None and None not in application.positions.get(told['station'], (None, None)):
                 latitude, longitude = application.positions[told['station']]
                 told['position'] = {'lat': latitude, 'lon': longitude, 'from': 'station list'}
             return self.send_json(told)
         if action == 'download':
             return self.send_json(application.live.downloads.status(station.lower()))
+        if action == 'replays':
+            if not inventory.STATION.match(station.lower()):
+                raise ValueError('a station is four letters or digits')
+            return self.send_json(application.runs(station.lower()))
         if action == 'automask':
             held = application.discoveries.get(station.lower())
             if held is None:
@@ -242,6 +275,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({'invsnr': masks.write(application.refl_code, station, body, latitude, longitude)})
         if action == 'download':
             return self.send_json(self.download_days(station, body))
+        if action == 'replay':
+            if body.get('cancel'):
+                return self.send_json(application.replays.cancel(str(body['cancel'])))
+            try:
+                days = [date.fromisoformat(str(one)) for one in body.get('days') or []]
+            except ValueError:
+                raise ValueError('days are written as 2026-12-31') from None
+            return self.send_json(application.replays.start(station, days))
         if action == 'automask':
             try:
                 start, stop = date.fromisoformat(str(body.get('start'))), date.fromisoformat(str(body.get('stop')))
@@ -350,6 +391,9 @@ class Shutdown:
             return
         self.stopped = True
         self.application.live.stop_all()
+        replays = getattr(self.application, 'replays', None)
+        if replays is not None:
+            replays.stop_all()
 
 
 class ServerLock:

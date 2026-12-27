@@ -174,3 +174,17 @@ def test_a_day_whose_download_failed_is_written_down_until_it_is_made(tmp_path: 
     assert [one['date'] for one in inventory.inventory(tmp_path, tmp_path / 'runs', 'abcd')['failed']] == ['2025-12-06']
     download.note_failure(tmp_path, 'abcd', date(2025, 12, 6), None)
     assert download.read_failures(tmp_path, 'abcd') == {'2025-12-05': download.read_failures(tmp_path, 'abcd')['2025-12-05']}
+
+
+def test_a_run_made_from_a_range_covers_the_days_it_is_named_for(tmp_path: Path) -> None:
+    for folder, name in (('runs', 'bootstrap_abcd_2026-12-20_2026-12-26'), ('replays', 'replay_abcd_2026-12-24_2026-12-25')):
+        run = tmp_path / folder / name
+        run.mkdir(parents=True)
+        # the engine dates its first publish to the evening before
+        (run / 'run_metadata.json').write_text(json.dumps(
+            {'station': 'abcd', 'engine': {'name': 'x', 'version': '1'}, 'start_day': [2026, 353], 'end_day': [2026, 360]}))
+
+    told = inventory.all_runs(tmp_path / 'runs', tmp_path / 'replays', 'abcd')
+
+    assert [(one['kind'], one['first'], one['last']) for one in told] == [
+        ('bootstrap', '2026-12-20', '2026-12-26'), ('replay', '2026-12-24', '2026-12-25')]

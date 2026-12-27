@@ -131,18 +131,25 @@
   .cell.has:hover, .cell.on { outline: 2px solid var(--ink); outline-offset: 1px; }
   .cell.out { visibility: hidden; }
   .year.ghost > .label { color: var(--dim); font-weight: 500; }
-  /* a day whose download failed: red, with a stroke across it so it is not told by colour alone */
-  .cell.failed { background: linear-gradient(135deg, transparent 42%, #fff 42% 58%, transparent 58%), var(--bad); }
+  /* a day whose download failed */
+  .cell.failed { background: var(--bad); }
   /* choosing days to download: only a day with no data can be taken, so the rest stand back */
-  #calendar.choosing .cell.has, #calendar.choosing .cell.ahead { opacity: .3; cursor: default; }
-  #calendar.choosing .cell:not(.has):not(.ahead) { cursor: pointer; }
+  /* while days are chosen every day that holds something stands back, until it is taken */
+  #calendar.choosing .cell.has, #calendar.choosing .cell.failed, #calendar.choosing .cell.ahead { opacity: .3; }
+  #calendar.choosing .cell.ahead { cursor: default; }
+  #calendar.choosing .cell:not(.ahead) { cursor: pointer; }
   #calendar .cell.picked { background: var(--ink); }
+  #calendar.choosing .cell.picked, #calendar.choosing .cell.preview { opacity: 1; }
+  /* a day of data taken for a replay keeps its colour and wears a ring */
+  #calendar.choosing .cell.has.picked { box-shadow: 0 0 0 2px var(--ink); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #1a7f37; margin-right: 6px;
+         animation: working 1s ease-in-out infinite alternate; }
   /* a day as its download goes: being fetched, made, or not at the archive */
   #calendar .cell.working { background: var(--coarse); animation: working 1s ease-in-out infinite alternate; }
   @keyframes working { from { opacity: .35; } to { opacity: 1; } }
   #calendar .cell.made { background: var(--archive); }
   /* what a shift-press here would take */
-  #calendar .cell.preview:not(.picked) { background: #8b93a1; }
+  #calendar .cell.preview:not(.picked):not(.has) { background: #8b93a1; }
   #fetch-choose, #fetch-running { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   #fetch-choose[hidden], #fetch-running[hidden], #fetch-idle[hidden] { display: none; }
   #fetch-bar { width: 120px; height: 8px; accent-color: var(--edge); }
@@ -208,8 +215,9 @@
           <span id="fetch-choose" hidden>
             <small>Shift-click to select a range</small>
             <b id="fetch-count">0 days</b>
-            <button id="fetch-low" title="the archive's 30-second files">Download low rate</button>
-            <button id="fetch-high" title="the archive's 1-second files, which are far larger">Download high rate</button>
+            <button id="fetch-low" title="the archive's 30-second files" hidden>Download low rate</button>
+            <button id="fetch-high" title="the archive's 1-second files, which are far larger" hidden>Download high rate</button>
+            <button id="replay-open" class="primary" title="run the engine over these days" hidden>Start replay</button>
             <button id="fetch-cancel">Cancel</button>
           </span>
           <span id="fetch-running" hidden>
@@ -239,6 +247,11 @@
   <section class="card" id="day">
     <h2><span id="day-title">Metadata for yyyy-mm-dd</span> <small id="day-sub"></small></h2>
     <div class="body"><div class="kinds" id="day-kinds"></div></div>
+  </section>
+
+  <section class="card">
+    <h2>Replays</h2>
+    <div class="body"><table class="grid" id="replays"></table></div>
   </section>
 
 </main>
@@ -273,6 +286,19 @@
     <span class="spacer"></span>
     <button id="m-cancel">Cancel</button>
     <button id="m-save" class="primary">Save mask</button>
+  </div>
+</dialog>
+
+<dialog id="replay-dialog">
+  <h2>Start replay</h2>
+  <div class="body">
+    <table style="width:auto" id="replay-what"></table>
+  </div>
+  <div class="actions">
+    <span class="said bad" id="replay-said"></span>
+    <span class="spacer"></span>
+    <button id="replay-cancel">Cancel</button>
+    <button id="replay-start" class="primary">Start</button>
   </div>
 </dialog>
 
@@ -455,12 +481,14 @@ function bindCalendar() {
 // ------------------------------------------------------------ downloading days
 
 /** The days chosen to download, the day last pressed, and the poll of a download under way. */
-const fetching = { choosing: false, picked: new Set(), last: null, timer: null, over: null, shift: false };
+const fetching = { choosing: false, picked: new Set(), last: null, kind: null, timer: null, over: null, shift: false };
 //: The earliest year offered when days are chosen to download.
 const FIRST_YEAR = 2000;
 const todayUTC = () => new Date().toISOString().slice(0, 10);
 /** A day that can be downloaded: one with no data that has already come. */
 const fetchable = (iso) => !state.byDate.has(iso) && iso <= todayUTC();
+/** What a day can be taken for: a replay where it holds data, a download where it holds none. */
+const kindOf = (iso) => state.byDate.has(iso) ? 'replay' : fetchable(iso) ? 'download' : null;
 
 function paintFetch() {
   $('calendar').classList.toggle('choosing', fetching.choosing);
@@ -469,14 +497,17 @@ function paintFetch() {
     cell.classList.toggle('ahead', cell.dataset.date > todayUTC());
   }
   const count = fetching.picked.size;
-  $('fetch-count').textContent = `${count} day${count === 1 ? '' : 's'}`;
-  $('fetch-low').disabled = $('fetch-high').disabled = !count;
+  $('fetch-count').textContent = count ? `${count} day${count === 1 ? '' : 's'}` : '';
+  // the buttons are those of what has been taken: a download for empty days, a replay for days of data
+  $('fetch-low').hidden = $('fetch-high').hidden = !(count && fetching.kind === 'download');
+  $('replay-open').hidden = !(count && fetching.kind === 'replay');
 }
 
 function setChoosing(on) {
   fetching.choosing = on;
   fetching.picked.clear();
   fetching.last = null;
+  fetching.kind = null;
   $('fetch-idle').hidden = on;
   $('fetch-choose').hidden = !on;
   $('fetch-fail').textContent = '';
@@ -486,21 +517,25 @@ function setChoosing(on) {
   paintFetch();
 }
 
-/** Every day without data from the day last pressed to another, which is what a shift-press there takes. */
+/** Every day of the kind being taken from the day last pressed to another, which is what a shift-press there takes.
+    Days of the other kind in between are passed over. */
 function rangeTo(iso) {
   const days = [];
   if (!fetching.last) return days;
+  const kind = kindOf(fetching.last);
   const [from, to] = [fetching.last, iso].sort();
   for (let at = new Date(from + 'T00:00:00Z'); at.toISOString().slice(0, 10) <= to; at.setUTCDate(at.getUTCDate() + 1)) {
     const day = at.toISOString().slice(0, 10);
-    if (fetchable(day)) days.push(day);
+    if (kindOf(day) === kind) days.push(day);
   }
   return days;
 }
 
 /** While shift is held over a day, show what pressing it would take. */
 function paintPreview() {
-  const shown = fetching.choosing && fetching.shift && fetching.over ? new Set(rangeTo(fetching.over)) : new Set();
+  const over = fetching.over;
+  const shown = fetching.choosing && fetching.shift && over && fetching.last && kindOf(over) === kindOf(fetching.last)
+    ? new Set(rangeTo(over)) : new Set();
   for (const cell of $('calendar').querySelectorAll('.cell.preview')) {
     if (!shown.has(cell.dataset.date)) cell.classList.remove('preview');
   }
@@ -510,15 +545,20 @@ function paintPreview() {
   }
 }
 
-/** A press takes or lets go of one day; with shift it takes every day without data from the last press to this one. */
+/** A press takes or lets go of one day; with shift it takes every like day from the last press to this one.
+    Empty and failed days are taken to download and days of data to replay, and the two are not mixed:
+    a press on the other kind starts again with it. */
 function chooseDay(event) {
   const cell = event.target.closest('.cell[data-date]');
-  if (!cell || !fetchable(cell.dataset.date)) return;
+  const kind = cell && kindOf(cell.dataset.date);
+  if (!kind) return;
   const iso = cell.dataset.date;
+  if (kind !== fetching.kind) { fetching.picked.clear(); fetching.last = null; fetching.kind = kind; }
   if (event.shiftKey && fetching.last) for (const day of rangeTo(iso)) fetching.picked.add(day);
   else if (fetching.picked.has(iso)) fetching.picked.delete(iso);
   else fetching.picked.add(iso);
   fetching.last = iso;
+  if (!fetching.picked.size) fetching.kind = null;
   paintFetch();
   paintPreview();
 }
@@ -532,6 +572,7 @@ function paintJob(job) {
     cell.classList.toggle('working', day.state === 'fetching');
     cell.classList.toggle('made', day.state === 'made' || day.state === 'present');
     cell.classList.toggle('failed', day.state === 'missing');
+    if (day.state !== 'waiting') cell.classList.remove('picked');
   }
 }
 
@@ -575,6 +616,86 @@ async function startFetch(rate) {
     setChoosing(false);
     followFetch(JSON.parse(text));
   } catch (error) { $('fetch-fail').textContent = String(error.message || error); }
+}
+
+// ------------------------------------------------------------ replays
+
+const replaying = { timer: null, running: 0, engine: '' };
+
+/** Say what is about to be run, and wait for the word. */
+function openReplay() {
+  const days = [...fetching.picked].sort();
+  const rows = [['station', esc(state.station)], ['days', `${esc(days[0])} to ${esc(days[days.length - 1])}`],
+                ['data', `${days.length} day${days.length === 1 ? '' : 's'}`], ['engine', esc(replaying.engine || 'this instance\'s')]];
+  $('replay-what').innerHTML = rows.map(([label, value]) => `<tr><th>${label}</th><td>${value}</td></tr>`).join('');
+  $('replay-said').textContent = '';
+  $('replay-dialog').showModal();
+}
+
+async function startReplay() {
+  const station = state.station;
+  $('replay-start').disabled = true;
+  try {
+    const response = await fetch(`/api/data/${encodeURIComponent(station)}/replay`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ days: [...fetching.picked].sort() }) });
+    const text = await response.text();
+    if (!response.ok) throw new Error(text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() || String(response.status));
+    $('replay-dialog').close();
+    setChoosing(false);
+    readReplays();
+  } catch (error) { $('replay-said').textContent = String(error.message || error); }
+  finally { $('replay-start').disabled = false; }
+}
+
+/** The state of a run in a few words, with a live dot while it runs. */
+function runState(run) {
+  if (run.running) {
+    const far = run.total ? ` · ${run.processed} of ${run.total} days` : '';
+    const stop = run.kind === 'replay' ? ` <button data-stop="${esc(run.name)}">Stop</button>` : '';
+    return `<span class="dot"></span>${run.state === 'streaming' ? 'streaming' : 'running'}${far}${stop}`;
+  }
+  if (run.state === 'failed') return `<span style="color:var(--bad)">failed: ${esc(run.message)}</span>`;
+  if (run.state === 'cancelled') return 'stopped';
+  return run.finished ? `finished ${esc(when(run.finished).slice(0, 16))}` : 'stopped';
+}
+
+function renderReplays(runs) {
+  $('replays').innerHTML = runs.length
+    ? '<thead><tr><th>run</th><th>engine</th><th>covers</th><th>state</th></tr></thead>'
+      + runs.map((run) => `<tr><td class="mono">${esc(run.name)}</td><td>${esc(run.engine || '')}</td>`
+        + `<td>${run.first ? `${esc(run.first)} to ${esc(run.last)}` : ''}</td><td>${runState(run)}</td></tr>`).join('')
+    : '<tr><td class="dim">no replays yet</td></tr>';
+}
+
+/** Read the station's runs, and keep reading while any of them is running; one that ends redraws the calendar. */
+async function readReplays() {
+  clearTimeout(replaying.timer);
+  const station = state.station;
+  let told;
+  try { told = await getJSON(`/api/data/${encodeURIComponent(station)}/replays`); }
+  catch (error) { return; }
+  if (station !== state.station) return;
+  renderReplays(told.runs);
+  const running = told.runs.filter((run) => run.running && run.kind === 'replay').length;
+  if (running < replaying.running) load(station, state.day);
+  replaying.running = running;
+  if (told.runs.some((run) => run.running)) replaying.timer = setTimeout(readReplays, 2000);
+}
+
+function bindReplays() {
+  $('replay-open').addEventListener('click', openReplay);
+  $('replay-cancel').addEventListener('click', () => $('replay-dialog').close());
+  $('replay-start').addEventListener('click', startReplay);
+  $('replays').addEventListener('click', async (event) => {
+    const button = event.target.closest('button[data-stop]');
+    if (!button) return;
+    button.disabled = true;
+    await fetch(`/api/data/${encodeURIComponent(state.station)}/replay`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cancel: button.dataset.stop }) });
+    readReplays();
+  });
+  getJSON('/api/engine').then((engine) => { replaying.engine = `${engine.title} ${engine.version}`; }).catch(() => {});
 }
 
 function bindFetch() {
@@ -1203,6 +1324,8 @@ async function load(station, day) {
     if (station === state.station && $('fetch-running').hidden) followFetch(job);
   }).catch(() => {});
   renderMask();
+  if (station !== replaying.station) { replaying.station = station; replaying.running = 0; }
+  readReplays();
   // a day is kept only across a save made on this page; a page opened or refreshed starts with none chosen
   clearDay();
   history.replaceState(null, '', `/data?station=${encodeURIComponent(station)}`);
@@ -1212,6 +1335,7 @@ async function load(station, day) {
 async function start() {
   bindCalendar();
   bindFetch();
+  bindReplays();
   bindDay();
   bindMask();
   const query = new URLSearchParams(location.search);
