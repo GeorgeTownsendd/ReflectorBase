@@ -415,20 +415,67 @@ def mask_of(config: dict[str, Any]) -> dict[str, Any]:
         mask['heights'], mask['heights_from'] = list(invsnr['rhlims'])[:2], 'invsnr'
     elif gnssir.get('minH') is not None and gnssir.get('maxH') is not None:
         mask['heights'], mask['heights_from'] = [gnssir['minH'], gnssir['maxH']], 'gnssir'
+    for name in ('invsnr', 'gnssir'):
+        if config.get(name):
+            mask['file'] = config[name]['file']
+            break
     return mask
+
+
+def position_of(config: dict[str, Any]) -> dict[str, Any] | None:
+    """Where the antenna is, as the station's own files have it."""
+    for name in ('invsnr', 'gnssir'):
+        values = (config.get(name) or {}).get('values') or {}
+        try:
+            latitude, longitude = float(values['lat']), float(values['lon'])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if latitude or longitude:
+            return {'lat': latitude, 'lon': longitude, 'from': name}
+    return None
 
 
 # ----------------------------------------------------------------------- runs
 
+def _first_record_day(path: Path) -> date | None:
+    """The UTC day of the first record of a run's record stream, or None."""
+    try:
+        with open(path, errors='replace') as stream:
+            record = json.loads(stream.readline())
+        return datetime.fromtimestamp(record['event_time_ns'] / 1e9, timezone.utc).date()
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _run_days(path: Path, metadata: dict[str, Any]) -> tuple[str | None, str | None]:
+    """The first and last day a run holds estimates for, as far as its own files say."""
+    def told(pair: Any) -> date | None:
+        try:
+            return _day(int(pair[0]), int(pair[1]))
+        except (TypeError, ValueError, IndexError):
+            return None
+    last = told(metadata.get('end_day'))
+    first = told(metadata.get('start_day'))
+    if first is None:
+        # a run that follows a stream names no first day, so its first record stands for it
+        first = next((day for day in (_first_record_day(path / name) for name in
+                                      ('tide_estimates.jsonl', 'arc_estimates.jsonl', 'status.jsonl')) if day), None)
+    if first is None or last is None or last < first:
+        return None, None
+    return first.isoformat(), last.isoformat()
+
+
 def runs(runs_root: Path, station: str) -> list[dict[str, Any]]:
-    """The run directories engines have written for the station."""
+    """The run directories engines have written for the station, and the days each one covers."""
     found = []
     for path in sorted(runs_root.glob(f'*_{station}_*')):
         metadata = _read_json(path / 'run_metadata.json')
         if metadata is None or str(metadata.get('station', '')).lower() != station:
             continue
         engine = metadata.get('engine') or {}
+        first, last = _run_days(path, metadata)
         found.append({
+            'first': first, 'last': last,
             'name': path.name,
             'kind': path.name.split('_', 1)[0],
             'engine': ' '.join(str(engine[key]) for key in ('name', 'version') if engine.get(key)),
@@ -535,6 +582,7 @@ def inventory(refl_code: Path, runs_root: Path, station: str, stream_log: Path |
         'days': days,
         'configuration': config,
         'mask': mask,
+        'position': position_of(config),
         'sampling': sampling,
         'orbits': orbit_summary(held),
         'runs': runs(runs_root, station),

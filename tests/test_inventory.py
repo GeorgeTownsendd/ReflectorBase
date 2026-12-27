@@ -125,3 +125,34 @@ def test_only_a_stations_own_logs_are_served(tmp_path: Path) -> None:
         inventory.log_text(tmp_path, 'abcd', 'secrets', 2026, 1)
     with pytest.raises(KeyError):
         inventory.log_text(tmp_path, 'abcd', 'translation', 2026, 1)
+
+
+def test_a_mask_is_written_into_the_invsnr_file_and_the_rest_of_it_is_kept(tmp_path: Path) -> None:
+    import pytest
+    from reflectorbase.manage import masks
+    path = tmp_path / 'input' / 'abcd' / 'invsnr' / 'abcd.inv.json'
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({'station': 'abcd', 'lat': -42.5, 'rhlims': [1, 8], 'elvlims': [5, 25],
+                                'azilims': [0, 360], 'knot_space': 3, 'auto_mask': {'files': 7}}))
+
+    masks.write(tmp_path, 'abcd', {'elvlims': [5, 20], 'azilims': [240, 80, 200, 230]})
+
+    kept = json.loads(path.read_text())
+    assert kept['elvlims'] == [5.0, 20.0] and kept['azilims'] == [240.0, 80.0, 200.0, 230.0]
+    assert kept['rhlims'] == [1, 8] and kept['knot_space'] == 3 and kept['lat'] == -42.5
+    # a mask set by hand is no longer the one auto_mask found
+    assert 'auto_mask' not in kept
+    assert inventory.inventory(tmp_path, tmp_path / 'runs', 'abcd')['mask']['azimuths'] == [240.0, 80.0, 200.0, 230.0]
+
+    for wrong in ({'elvlims': [25, 5], 'azilims': [0, 360]}, {'elvlims': [5, 25], 'azilims': [0, 90, 180]},
+                  {'elvlims': [5, 25], 'azilims': [90, 90]}, {'elvlims': [5, 95], 'azilims': [0, 360]}):
+        with pytest.raises(ValueError):
+            masks.write(tmp_path, 'abcd', wrong)
+    assert json.loads(path.read_text()) == kept
+
+
+def test_a_station_with_no_invsnr_file_and_no_position_is_refused_a_mask(tmp_path: Path) -> None:
+    import pytest
+    from reflectorbase.manage import masks
+    with pytest.raises(RuntimeError):
+        masks.write(tmp_path, 'abcd', {'elvlims': [5, 25], 'azilims': [0, 360]})

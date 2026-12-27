@@ -2,6 +2,8 @@
 <meta charset="utf-8">
 <title>Data</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/vendor/leaflet.css">
+<script src="/vendor/leaflet.js"></script>
 <style>
   :root {
     --ink: #16181d; --dim: #6b7280; --line: #dfe3e8; --bg: #ffffff; --panel: #fafbfc;
@@ -25,7 +27,7 @@
                    border-radius: 5px; background: #fff; color: var(--ink); }
   button { cursor: pointer; }
   button:hover { background: var(--panel); }
-  main { padding: 14px; max-width: 1280px; }
+  main { padding: 14px; }
   .mono { font: 11px/1.5 ui-monospace, Menlo, monospace; }
   .dim { color: var(--dim); }
   #fail { padding: 14px; color: var(--bad); }
@@ -51,8 +53,62 @@
   .segmented button:first-child { border-left: 0; }
   .segmented button[aria-pressed=true] { background: var(--edge); color: #fff; font-weight: 600; }
 
+  /* the top row: the days held on the left, the mask on its map on the right, as the live page lays out its foot */
+  #top { display: grid; gap: 12px; margin-bottom: 14px;
+         grid-template-columns: minmax(min(480px, 55vw), 1.4fr) minmax(min(360px, 38vw), 520px); }
+  @media (max-width: 640px) { #top { grid-template-columns: 1fr; } }
+  #tleft, #tright { display: flex; flex-direction: column; min-width: 0; }
+  #top .card { margin: 0; min-width: 0; }
+  /* The days card runs down to the foot of the map card beside it and scrolls within that height. */
+  #tleft > .card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #tleft > .card > .body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; }
+  @media (min-width: 641px) { #tleft { contain: size; } }
+  @media (max-width: 640px) { #calendar { max-height: 300px; } }
+  .foot { padding: 6px 12px 8px; border-top: 1px solid var(--line); color: var(--dim); font-size: 11px; }
+  #map { width: 100%; aspect-ratio: 1 / 1; min-height: min(360px, 27vh); max-height: min(560px, 42vh);
+         background: var(--panel); }
+  .leaflet-container { font: inherit; background: var(--panel); }
+  .leaflet-container .leaflet-control-attribution { font-size: 8.5px; }
+  .northarrow { background: rgba(255,255,255,.82); border: 1px solid var(--line);
+                border-radius: 4px; padding: 2px 5px 1px; text-align: center;
+                font: 10px ui-monospace, Menlo, monospace; color: var(--ink); line-height: 1; }
+  .northarrow svg { display: block; margin: 0 auto 1px; }
+  .ringlab { background: none; border: 0; box-shadow: none; padding: 0;
+             font: 10px ui-monospace, Menlo, monospace; color: #4b5563; }
+  .ringlab::before { display: none; }
+  .foot input { width: 58px; font: inherit; padding: 1px 4px; border: 1px solid var(--line); border-radius: 4px; }
+  .spacer { margin-left: auto; }
+  button.primary { background: var(--edge); border-color: var(--edge); color: #fff; font-weight: 600; }
+  button.primary:hover { background: #1a5fd0; }
+  button:disabled { opacity: .5; cursor: default; }
+
+  /* the windows that open over the page */
+  dialog { border: 1px solid var(--line); border-radius: 8px; padding: 0; color: var(--ink);
+           box-shadow: 0 12px 40px rgba(0,0,0,.22); max-width: min(940px, 96vw); }
+  dialog::backdrop { background: rgba(22,24,29,.35); }
+  dialog > h2 { margin: 0; padding: 9px 14px; font-size: 13px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  dialog > h2 small { font-weight: 400; color: var(--dim); margin-left: 8px; }
+  dialog > .body { padding: 12px 14px; }
+  dialog > .actions { display: flex; gap: 8px; align-items: center; padding: 9px 14px; border-top: 1px solid var(--line);
+                      background: var(--panel); }
+  .said { font-size: 12px; color: var(--dim); }
+  .said.bad { color: var(--bad); }
+  #mask-edit { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
+  #sky { touch-action: none; user-select: none; flex: none; }
+  #sky .handle { cursor: grab; }
+  #sky .handle:active { cursor: grabbing; }
+  #mask-fields { min-width: 270px; flex: 1; }
+  #mask-fields fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 0 0 10px; padding: 6px 10px 9px; }
+  #mask-fields legend { font-size: 11px; color: var(--dim); padding: 0 4px; }
+  #mask-fields label { display: inline-flex; gap: 5px; align-items: center; margin-right: 10px; font-size: 12px; }
+  #mask-fields input { width: 64px; font: inherit; padding: 2px 5px; border: 1px solid var(--line); border-radius: 4px; }
+  #mask-fields .row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  #days-calendar { max-height: min(56vh, 520px); overflow: auto; padding-right: 6px; }
+  #days-calendar .cell { cursor: pointer; }
+  #days-calendar .cell.sel { box-shadow: 0 0 0 2px var(--ink); }
+
   /* the calendar: a year to a row, a week to a column, Sunday at the top */
-  #calendar { overflow-x: auto; }
+  #calendar { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px 0; }
   .year { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 12px; }
   .year > .label { width: 74px; flex: none; font-weight: 650; padding-top: 14px; }
   .year > .label small { display: block; font-weight: 400; color: var(--dim); font-size: 11px; }
@@ -63,6 +119,8 @@
   .cell.has { cursor: pointer; }
   .cell.has:hover, .cell.on { outline: 2px solid var(--ink); outline-offset: 1px; }
   .cell.out { visibility: hidden; }
+  /* a day an engine has estimated wears a thin dark edge, whatever the view */
+  .cell.run { box-shadow: inset 0 0 0 1px var(--ink); }
   .hatch { background-image: repeating-linear-gradient(45deg, var(--unknown) 0 2px, #e3e6ea 2px 4px); }
   #legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 11px; color: var(--dim); margin-top: 4px; }
   #legend .cell { display: inline-block; vertical-align: -1px; margin-right: 5px; cursor: default; }
@@ -95,7 +153,6 @@
             max-height: 340px; overflow: auto; font: 11px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap;
             word-break: break-all; }
   details > summary { cursor: pointer; color: var(--dim); font-size: 12px; margin-top: 8px; }
-  #mask { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
 </style>
 
 <header>
@@ -112,24 +169,35 @@
 <main id="main" hidden>
   <div id="tiles"></div>
 
-  <section class="card">
-    <h2>Days held <small id="span"></small>
-      <span class="segmented" id="view" role="group" aria-label="what the calendar colours by">
-        <button data-view="source">source</button>
-        <button data-view="orbit">orbit</button>
-        <button data-view="provenance">provenance</button>
-        <button data-view="sampling">sampling</button>
-      </span>
-    </h2>
-    <div class="body">
-      <div id="calendar"></div>
-      <div id="legend"></div>
-      <details>
-        <summary>the same by year, as a table</summary>
-        <table class="grid" id="years"></table>
-      </details>
+  <div id="top">
+    <div id="tleft">
+      <section class="card">
+        <h2>Days held <small id="span"></small>
+          <span class="segmented" id="view" role="group" aria-label="what the calendar colours by">
+            <button data-view="source">source</button>
+            <button data-view="orbit">orbit</button>
+            <button data-view="provenance">provenance</button>
+            <button data-view="sampling">sampling</button>
+          </span>
+        </h2>
+        <div class="body">
+          <div id="calendar"></div>
+          <div class="foot"><div id="legend"></div></div>
+        </div>
+      </section>
     </div>
-  </section>
+    <div id="tright">
+      <section class="card">
+        <h2>Station mask <small id="mask-from"></small>
+          <span class="spacer"></span>
+          <button id="auto-mask" title="let gnssrefl propose a mask from days of SNR already held">Auto mask</button>
+          <button id="edit-mask" title="set the elevations and azimuths by hand">Edit mask</button>
+        </h2>
+        <div id="map"></div>
+        <div class="foot" id="mask-foot"></div>
+      </section>
+    </div>
+  </div>
 
   <section class="card" id="day">
     <h2><span id="day-title">A day</span> <small id="day-sub">choose a day on the calendar</small></h2>
@@ -142,7 +210,7 @@
       <div class="body" id="sampling"></div>
     </section>
     <section class="card">
-      <h2>Mask <small>the rows the station's files ask for</small></h2>
+      <h2>Station files <small>gnssrefl's, as they are now</small></h2>
       <div class="body" id="mask-body"></div>
     </section>
   </div>
@@ -155,8 +223,57 @@
       <h2>Runs <small>what engines have written for this station</small></h2>
       <div class="body"><table class="grid" id="runs"></table></div>
     </section>
+    <section class="card">
+      <h2>Days by year <small>the calendar as a table</small></h2>
+      <div class="body"><table class="grid" id="years"></table></div>
+    </section>
   </div>
 </main>
+
+<dialog id="mask-dialog">
+  <h2>Edit mask <small id="mask-file"></small></h2>
+  <div class="body">
+    <div id="mask-edit">
+      <svg id="sky" width="380" height="380" viewBox="0 0 380 380" role="img" aria-label="the mask on the sky, north up"></svg>
+      <div id="mask-fields">
+        <fieldset><legend>elevation, degrees</legend>
+          <label>from <input id="m-e1" type="number" min="0" max="90" step="0.5"></label>
+          <label>to <input id="m-e2" type="number" min="0" max="90" step="0.5"></label>
+        </fieldset>
+        <fieldset><legend>azimuth, degrees clockwise from north</legend>
+          <div id="m-regions"></div>
+          <div class="row"><button id="m-add">add a second region</button></div>
+        </fieldset>
+        <fieldset><legend>reflector height below the antenna, metres</legend>
+          <label>from <input id="m-h1" type="number" min="0" step="0.1"></label>
+          <label>to <input id="m-h2" type="number" min="0" step="0.1"></label>
+        </fieldset>
+        <p class="said" id="m-note"></p>
+        <p class="said">Drag the handles on the sky, or type. The dashed outline is the mask as saved. An azimuth
+          region that begins at a higher azimuth than it ends passes through north.</p>
+      </div>
+    </div>
+  </div>
+  <div class="actions">
+    <button id="m-auto">Auto mask...</button>
+    <button id="m-revert">Revert</button>
+    <span class="said" id="m-said"></span>
+    <span class="spacer"></span>
+    <button id="m-cancel">Cancel</button>
+    <button id="m-save" class="primary">Save mask</button>
+  </div>
+</dialog>
+
+<dialog id="days-dialog">
+  <h2><span id="days-title">Choose days</span><small id="days-sub"></small></h2>
+  <div class="body"><div id="days-calendar"></div></div>
+  <div class="actions">
+    <span class="said" id="days-said">press the first day, then the last</span>
+    <span class="spacer"></span>
+    <button id="days-cancel">Cancel</button>
+    <button id="days-use" class="primary" disabled>Use these days</button>
+  </div>
+</dialog>
 <div id="tip" hidden></div>
 
 <script>
@@ -247,18 +364,20 @@ function paintDay(cell, day) {
 function renderLegend() {
   $('legend').innerHTML = VIEWS[state.view].legend.map(([names, label]) =>
     `<span><span class="cell" data-paint="${esc(names)}"></span>${esc(label)}</span>`).join('')
-    + '<span><span class="cell"></span>nothing held</span>';
+    + '<span><span class="cell"></span>nothing held</span>'
+    + '<span><span class="cell run"></span>dark edge: a run holds estimates for the day</span>';
   for (const cell of $('legend').querySelectorAll('[data-paint]')) paint(cell, cell.dataset.paint.split(' '));
 }
 
-function renderCalendar() {
-  const host = $('calendar');
+/** Lay out a calendar in a host: a year to a row, newest first, with each day's square handed to ``decorate``. */
+function buildCalendar(host, days, decorate) {
   host.innerHTML = '';
-  const years = [...new Set(state.data.days.map((day) => day.year))].sort((a, b) => b - a);
+  const years = [...new Set(days.map((day) => day.year))].sort((a, b) => b - a);
+  const byDate = new Map(days.map((day) => [day.date, day]));
   for (const year of years) {
     const row = document.createElement('div');
     row.className = 'year';
-    const held = state.data.days.filter((day) => day.year === year).length;
+    const held = days.filter((day) => day.year === year).length;
     row.innerHTML = `<div class="label">${year}<small>${held} days</small></div>`;
     const right = document.createElement('div');
     const months = document.createElement('div');
@@ -274,8 +393,7 @@ function renderCalendar() {
       const cell = document.createElement('div');
       cell.className = 'cell';
       cell.dataset.date = iso;
-      const day = state.byDate.get(iso);
-      if (day) { cell.classList.add('has'); paintDay(cell, day); }
+      decorate(cell, byDate.get(iso));
       weeks.appendChild(cell);
       if (at.getUTCDate() === 1) {
         const column = Math.floor((first.getUTCDay() + (at - first) / 86400000) / 7);
@@ -290,9 +408,19 @@ function renderCalendar() {
     row.appendChild(right);
     host.appendChild(row);
   }
+}
+
+function renderCalendar() {
+  buildCalendar($('calendar'), state.data.days, (cell, day) => {
+    if (day) { cell.classList.add('has'); paintDay(cell, day); }
+    if (runsOn(cell.dataset.date).length) cell.classList.add('run');
+  });
   renderLegend();
   markDay();
 }
+
+/** The runs that hold estimates for a day. */
+const runsOn = (iso) => state.data.runs.filter((run) => run.first && run.first <= iso && iso <= run.last);
 
 function repaint() {
   for (const cell of $('calendar').querySelectorAll('.cell.has')) paintDay(cell, state.byDate.get(cell.dataset.date));
@@ -313,7 +441,9 @@ function tipFor(iso) {
   const day = state.byDate.get(iso);
   const date = new Date(iso + 'T00:00:00Z');
   const title = `<b>${esc(iso)}</b> · day ${Math.round((date - Date.UTC(date.getUTCFullYear(), 0, 1)) / 86400000) + 1}`;
-  if (!day) return `${title}<br>nothing held`;
+  const covering = runsOn(iso).length;
+  const estimated = covering ? `<br>estimated by ${covering} run${covering === 1 ? '' : 's'}` : '';
+  if (!day) return `${title}<br>nothing held${estimated}`;
   const lines = [title];
   for (const kind of ['archive', 'stream']) {
     const file = day[kind];
@@ -322,7 +452,7 @@ function tipFor(iso) {
     lines.push(`${kind}: ${interval(file.interval_sec)}, ${bytes(file.bytes)}, ${orbit}, `
                + (file.provenance.known ? 'provenance logged' : 'provenance unknown'));
   }
-  return lines.join('<br>');
+  return lines.join('<br>') + estimated;
 }
 
 function bindCalendar() {
@@ -338,7 +468,7 @@ function bindCalendar() {
   });
   $('calendar').addEventListener('mouseleave', () => { tip.hidden = true; });
   $('calendar').addEventListener('click', (event) => {
-    const cell = event.target.closest('.cell.has');
+    const cell = event.target.closest('.cell.has, .cell.run');
     if (cell) showDay(cell.dataset.date);
   });
   $('view').addEventListener('click', (event) => {
@@ -408,14 +538,32 @@ function kindCard(day, kind) {
     + (logs ? `<div class="logs">${logs}</div>` : '') + '<pre class="log" hidden></pre></div>';
 }
 
+/** The runs that cover a day. TODO: once replays are made from this page, list them here and open one from its row. */
+function runsCard(iso) {
+  const covering = runsOn(iso);
+  const swatch = '<span class="cell run" style="background:#fff"></span>';
+  if (!covering.length) {
+    return `<div class="kind absent" style="grid-column:1/-1"><h3>${swatch}Estimates</h3>no run holds estimates for this day</div>`;
+  }
+  return `<div class="kind" style="grid-column:1/-1"><h3>${swatch}Estimates <span class="badge">${covering.length} run${covering.length === 1 ? '' : 's'}</span></h3>`
+    + '<table class="grid"><thead><tr><th>run</th><th>kind</th><th>engine</th><th>covers</th><th>state</th></tr></thead>'
+    + covering.map((run) => `<tr><td class="mono">${esc(run.name)}</td><td>${esc(run.kind)}</td>`
+      + `<td>${esc(run.engine || 'not named')}</td><td>${esc(run.first)} to ${esc(run.last)}</td>`
+      + `<td>${run.finished ? 'finished ' + esc(when(run.finished).slice(0, 16)) : 'not finished'}</td></tr>`).join('')
+    + '</table><p class="note">Replays made from this page will be listed here once they exist.</p></div>';
+}
+
 function showDay(iso) {
-  const day = state.byDate.get(iso);
-  if (!day) return;
+  const at = new Date(iso + 'T00:00:00Z');
+  if (Number.isNaN(at.getTime())) return;
+  // a day may hold estimates and no SNR file, so it is opened whether or not a file is held
+  const day = state.byDate.get(iso) || { date: iso, year: at.getUTCFullYear(),
+                                         doy: Math.round((at - Date.UTC(at.getUTCFullYear(), 0, 1)) / 86400000) + 1 };
   state.day = iso;
   markDay();
   $('day-title').textContent = iso;
   $('day-sub').textContent = `day ${day.doy} of ${day.year}`;
-  $('day-kinds').innerHTML = kindCard(day, 'archive') + kindCard(day, 'stream');
+  $('day-kinds').innerHTML = kindCard(day, 'archive') + kindCard(day, 'stream') + runsCard(iso);
   history.replaceState(null, '', `/data?station=${encodeURIComponent(state.station)}&day=${iso}`);
 }
 
@@ -509,40 +657,10 @@ function renderSampling() {
   host.innerHTML = html;
 }
 
-/** The azimuths of a mask as wedges on a compass, north up; a pair that runs backwards passes through north. */
-function compass(azimuths) {
-  const R = 46, C = 56;
-  const point = (degrees, radius = R) => {
-    const a = (degrees - 90) * Math.PI / 180;
-    return `${(C + radius * Math.cos(a)).toFixed(1)} ${(C + radius * Math.sin(a)).toFixed(1)}`;
-  };
-  let wedges = '';
-  for (let i = 0; i + 1 < azimuths.length; i += 2) {
-    const from = Number(azimuths[i]), to = Number(azimuths[i + 1]);
-    const sweep = ((to - from) % 360 + 360) % 360 || 360;
-    wedges += sweep >= 360
-      ? `<circle cx="${C}" cy="${C}" r="${R}" fill="var(--archive)" fill-opacity=".3"/>`
-      : `<path d="M ${C} ${C} L ${point(from)} A ${R} ${R} 0 ${sweep > 180 ? 1 : 0} 1 ${point(to)} Z" `
-        + 'fill="var(--archive)" fill-opacity=".3" stroke="var(--archive)" stroke-width="1"/>';
-  }
-  const letters = [['N', 0], ['E', 90], ['S', 180], ['W', 270]].map(([letter, at]) => {
-    const [x, y] = point(at, R + 7).split(' ');
-    return `<text x="${x}" y="${Number(y) + 3}" text-anchor="middle" font-size="9" fill="var(--dim)">${letter}</text>`;
-  }).join('');
-  return `<svg width="112" height="112" viewBox="0 0 112 112" role="img" aria-label="azimuth mask">`
-    + `<circle cx="${C}" cy="${C}" r="${R}" fill="none" stroke="var(--line)"/>${wedges}${letters}`
-    + `<circle cx="${C}" cy="${C}" r="2" fill="var(--ink)"/></svg>`;
-}
-
-function renderMask() {
+function renderFiles() {
   const mask = state.data.mask, config = state.data.configuration;
   const host = $('mask-body');
   const from = (key) => mask[`${key}_from`] ? ` <span class="dim">from ${esc(mask[`${key}_from`])}</span>` : '';
-  const pairs = (list, unit) => {
-    const out = [];
-    for (let i = 0; i + 1 < list.length; i += 2) out.push(`${list[i]}${unit} to ${list[i + 1]}${unit}`);
-    return out.join(', ');
-  };
   if (!config.gnssir && !config.invsnr) {
     host.innerHTML = '<span class="dim">no station file has been written for this station yet</span>';
     return;
@@ -555,9 +673,449 @@ function renderMask() {
   const raw = ['invsnr', 'gnssir'].filter((key) => config[key]).map((key) =>
     `<details><summary><span class="mono">${esc(config[key].file)}</span>, changed ${esc(when(config[key].modified))}</summary>`
     + `<pre class="log">${esc(JSON.stringify(config[key].values, null, 1))}</pre></details>`).join('');
-  host.innerHTML = `<div id="mask">${mask.azimuths ? compass(mask.azimuths) : ''}`
-    + `<table style="width:auto">${rows.map(([label, value]) => `<tr><th>${label}</th><td>${value}</td></tr>`).join('')}</table></div>`
+  host.innerHTML = `<table style="width:auto">${rows.map(([label, value]) => `<tr><th>${label}</th><td>${value}</td></tr>`).join('')}</table>`
     + '<p class="note">These are the files as they are now. A day made earlier may have been made under other settings.</p>' + raw;
+}
+
+/** A list of limits read two at a time: 240° to 80°, 200° to 230°. */
+function pairs(list, unit) {
+  const out = [];
+  for (let i = 0; i + 1 < list.length; i += 2) out.push(`${list[i]}${unit} to ${list[i + 1]}${unit}`);
+  return out.join(', ');
+}
+
+/** How far round, clockwise, one azimuth is from another; a whole turn where they are the same. */
+const sweepOf = (from, to) => ((to - from) % 360 + 360) % 360 || 360;
+
+// ------------------------------------------------------------ the mask on its map
+
+/** OpenStreetMap's standard tiles, used under its tile usage policy, as the live page uses them. */
+const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILES_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const TILES_NATIVE_ZOOM = 19, MAX_ZOOM = 21;
+const RANGE_RINGS_M = [25, 50, 100];
+const MASK_STYLE = { color: '#1f6feb', weight: 2, fillColor: '#1f6feb', fillOpacity: 0.3, opacity: 0.95, smoothFactor: 0 };
+const HEIGHT_KEY = 'reflectorbase-data-height';
+
+const chart = { map: null, station: null, layer: null, height: null, moved: false, fitting: false };
+
+/** The point a distance from the antenna along an azimuth, on ground taken as flat over these few hundred metres. */
+function offset(at, azimuth, metres) {
+  const a = azimuth * Math.PI / 180;
+  return [at[0] + metres * Math.cos(a) / 111320,
+          at[1] + metres * Math.sin(a) / (111320 * Math.cos(at[0] * Math.PI / 180))];
+}
+
+/** The ground a mask keeps for a reflector at one height: reflections from elevation e fall H / tan(e) away. */
+function footprint(at, elevations, azimuths, height) {
+  const near = height / Math.tan(elevations[1] * Math.PI / 180);
+  const far = height / Math.tan(Math.max(elevations[0], 0.5) * Math.PI / 180);
+  const shapes = [];
+  for (let i = 0; i + 1 < azimuths.length; i += 2) {
+    const from = Number(azimuths[i]), sweep = sweepOf(from, Number(azimuths[i + 1]));
+    const steps = Math.max(8, Math.ceil(sweep / 2));
+    const arc = (metres) => Array.from({ length: steps + 1 }, (_, k) => offset(at, from + sweep * k / steps, metres));
+    // a whole turn is a ring with a hole; anything less is one outline out along the far edge and back along the near
+    shapes.push(sweep >= 360 ? [arc(far), arc(near)] : [[...arc(far), ...arc(near).reverse()]]);
+  }
+  return shapes;
+}
+
+function northArrow() {
+  const control = L.control({ position: 'topright' });
+  control.onAdd = () => {
+    const box = L.DomUtil.create('div', 'northarrow');
+    box.innerHTML = '<svg width="11" height="14" viewBox="0 0 11 14" aria-hidden="true">'
+      + '<path d="M5.5 0 L10 13 L5.5 9.6 L1 13 Z" fill="#16181d"></path></svg>N';
+    return box;
+  };
+  return control;
+}
+
+/** The map of the station on screen, built again when the station changes. */
+function ensureMap(position) {
+  if (chart.map && chart.station === state.station) return chart.map;
+  if (chart.map) { chart.map.remove(); chart.map = null; }
+  $('map').innerHTML = '';
+  if (!window.L) {
+    $('map').innerHTML = '<p style="padding:14px;color:var(--bad)">/vendor/leaflet.js did not load, so there is no map</p>';
+    return null;
+  }
+  if (!position) {
+    $('map').innerHTML = '<p style="padding:14px" class="dim">no file says where this station is, so there is no map</p>';
+    return null;
+  }
+  const at = [position.lat, position.lon];
+  const map = L.map('map', { zoomControl: true, maxZoom: MAX_ZOOM, zoomSnap: 0.25, antenna: at }).setView(at, TILES_NATIVE_ZOOM);
+  L.tileLayer(TILES, { attribution: TILES_ATTRIBUTION, maxZoom: MAX_ZOOM, maxNativeZoom: TILES_NATIVE_ZOOM }).addTo(map);
+  L.control.scale({ metric: true, imperial: false, maxWidth: 120 }).addTo(map);
+  northArrow().addTo(map);
+  for (const metres of RANGE_RINGS_M) {
+    L.circle(at, { radius: metres, fill: false, color: '#6b7280', weight: 1, dashArray: '3 4', opacity: 0.7,
+                   interactive: false }).addTo(map);
+    L.tooltip({ permanent: true, direction: 'center', className: 'ringlab', interactive: false })
+      .setLatLng(offset(at, 90, metres)).setContent(`${metres} m`).addTo(map);
+  }
+  L.circleMarker(at, { radius: 4, color: '#cf222e', fillColor: '#cf222e', fillOpacity: 1, weight: 1 })
+    .addTo(map).bindTooltip('antenna');
+  chart.map = map;
+  chart.station = state.station;
+  chart.layer = null;
+  chart.moved = false;
+  // the view follows the mask until the map is moved by hand
+  map.on('dragstart zoomstart', (event) => { if (!chart.fitting) chart.moved = true; });
+  setTimeout(fitMask, 0);
+  return map;
+}
+
+/** Show the whole mask and the antenna, in whatever room the map has now. */
+function fitMask() {
+  if (!chart.map) return;
+  chart.fitting = true;
+  chart.map.invalidateSize();
+  if (chart.layer && !chart.moved) {
+    chart.map.fitBounds(chart.layer.getBounds().extend(chart.map.options.antenna), { padding: [14, 14], maxZoom: MAX_ZOOM, animate: false });
+  }
+  chart.fitting = false;
+}
+
+/** The height the footprint is drawn for: the one typed for this station, else the middle of the mask's heights. */
+function drawnHeight() {
+  const mask = state.data.mask;
+  if (chart.height && chart.height.station === state.station) return chart.height.metres;
+  return mask.heights ? Math.round(5 * (Number(mask.heights[0]) + Number(mask.heights[1]))) / 10 : 5;
+}
+
+function renderMask() {
+  const mask = state.data.mask, position = state.data.position;
+  $('mask-from').textContent = mask.file ? `from ${mask.file}` : 'no station file yet';
+  const map = ensureMap(position);
+  const height = drawnHeight();
+  const whole = mask.azimuths && mask.azimuths.length === 2 && sweepOf(mask.azimuths[0], mask.azimuths[1]) >= 360;
+  $('mask-foot').innerHTML = mask.elevations && mask.azimuths
+    ? `elevation <b>${pairs(mask.elevations, '°')}</b> · azimuth <b>${pairs(mask.azimuths, '°')}</b>`
+      + (whole ? ' <span style="color:var(--warn)">(every azimuth: no mask has been set)</span>' : '')
+      + ` · the ground it keeps, for a reflector <input id="mask-height" type="number" min="0.5" step="0.5" value="${height}"> m below the antenna`
+    : 'this station has no mask yet; one is written when it is first started, or set one with Edit mask';
+  if (!map) return;
+  if (chart.layer) { chart.layer.remove(); chart.layer = null; }
+  if (!mask.elevations || !mask.azimuths) return;
+  const at = [position.lat, position.lon];
+  chart.layer = L.polygon(footprint(at, mask.elevations, mask.azimuths, height), MASK_STYLE).addTo(map);
+  chart.layer.bindTooltip(`elevation ${pairs(mask.elevations, '°')}, azimuth ${pairs(mask.azimuths, '°')}`, { sticky: true });
+  chart.moved = false;
+  setTimeout(fitMask, 0);
+}
+
+// ------------------------------------------------------------ editing the mask
+
+const SKY = { size: 380, centre: 190, radius: 150 };
+/** The mask being edited: one elevation pair, one or two azimuth regions, heights, and how gnssrefl found it if it did. */
+const edit = { elevations: [5, 25], regions: [[0, 360]], heights: [0.5, 8], auto: null, saved: null, drag: null };
+
+const radiusOf = (elevation) => SKY.radius * (1 - elevation / 90);
+function skyPoint(azimuth, elevation) {
+  const a = (azimuth - 90) * Math.PI / 180, r = radiusOf(elevation);
+  return [SKY.centre + r * Math.cos(a), SKY.centre + r * Math.sin(a)];
+}
+
+/** The outline of one azimuth region between two elevations, as an SVG path. */
+function wedge(from, to, low, high) {
+  const sweep = sweepOf(from, to);
+  const outer = radiusOf(low), inner = radiusOf(high);
+  if (sweep >= 360) {
+    const ring = (r) => `M ${SKY.centre - r} ${SKY.centre} a ${r} ${r} 0 1 0 ${2 * r} 0 a ${r} ${r} 0 1 0 ${-2 * r} 0 Z`;
+    return ring(outer) + ' ' + ring(inner);
+  }
+  const big = sweep > 180 ? 1 : 0;
+  const [x1, y1] = skyPoint(from, low), [x2, y2] = skyPoint(to, low);
+  const [x3, y3] = skyPoint(to, high), [x4, y4] = skyPoint(from, high);
+  return `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${outer} ${outer} 0 ${big} 1 ${x2.toFixed(1)} ${y2.toFixed(1)} `
+    + `L ${x3.toFixed(1)} ${y3.toFixed(1)} A ${inner} ${inner} 0 ${big} 0 ${x4.toFixed(1)} ${y4.toFixed(1)} Z`;
+}
+
+function drawSky() {
+  const { centre, radius } = SKY;
+  let svg = '';
+  for (const elevation of [0, 10, 20, 30, 60]) {
+    svg += `<circle cx="${centre}" cy="${centre}" r="${radiusOf(elevation)}" fill="none" stroke="var(--line)"/>`;
+    const [x, y] = skyPoint(135, elevation);
+    svg += `<text x="${x + 3}" y="${y + 3}" font-size="9" fill="var(--dim)">${elevation}°</text>`;
+  }
+  for (let azimuth = 0; azimuth < 360; azimuth += 30) {
+    const [x, y] = skyPoint(azimuth, 0);
+    svg += `<line x1="${centre}" y1="${centre}" x2="${x}" y2="${y}" stroke="var(--line)" stroke-width=".6"/>`;
+    const a = (azimuth - 90) * Math.PI / 180;
+    const label = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[azimuth] || `${azimuth}°`;
+    svg += `<text x="${centre + (radius + 16) * Math.cos(a)}" y="${centre + (radius + 16) * Math.sin(a) + 4}" `
+      + `text-anchor="middle" font-size="${azimuth % 90 ? 9 : 11}" fill="var(--dim)">${label}</text>`;
+  }
+  if (edit.saved) {
+    for (const [from, to] of edit.saved.regions) {
+      svg += `<path d="${wedge(from, to, edit.saved.elevations[0], edit.saved.elevations[1])}" fill="none" `
+        + 'stroke="var(--dim)" stroke-width="1" stroke-dasharray="4 3" fill-rule="evenodd"/>';
+    }
+  }
+  const [low, high] = edit.elevations;
+  const middle = (low + high) / 2;
+  edit.regions.forEach(([from, to], index) => {
+    svg += `<path d="${wedge(from, to, low, high)}" fill="var(--archive)" fill-opacity=".3" stroke="var(--archive)" `
+      + 'stroke-width="1.5" fill-rule="evenodd"/>';
+    for (const [which, azimuth] of [['from', from], ['to', to]]) {
+      const [x, y] = skyPoint(azimuth, middle);
+      svg += `<circle class="handle" data-handle="${which}" data-region="${index}" cx="${x}" cy="${y}" r="7" `
+        + 'fill="#fff" stroke="var(--archive)" stroke-width="2"><title>drag to turn this edge</title></circle>';
+    }
+  });
+  // the elevation handles sit in the middle of the first region
+  const [from, to] = edit.regions[0];
+  const centreline = from + sweepOf(from, to) / 2;
+  for (const [which, elevation] of [['low', low], ['high', high]]) {
+    const [x, y] = skyPoint(centreline, elevation);
+    svg += `<rect class="handle" data-handle="${which}" x="${x - 6}" y="${y - 6}" width="12" height="12" rx="2" `
+      + 'fill="#fff" stroke="var(--ink)" stroke-width="2"><title>drag to raise or lower this elevation</title></rect>';
+  }
+  $('sky').innerHTML = svg;
+}
+
+function drawFields() {
+  $('m-e1').value = edit.elevations[0];
+  $('m-e2').value = edit.elevations[1];
+  $('m-h1').value = edit.heights[0];
+  $('m-h2').value = edit.heights[1];
+  $('m-regions').innerHTML = edit.regions.map(([from, to], index) =>
+    `<div class="row"><label>from <input data-region="${index}" data-end="0" type="number" min="0" max="360" step="1" value="${from}"></label>`
+    + `<label>to <input data-region="${index}" data-end="1" type="number" min="0" max="360" step="1" value="${to}"></label>`
+    + `<span class="dim">${sweepOf(from, to)}° wide</span>`
+    + (index ? '<button id="m-remove">remove</button>' : '') + '</div>').join('');
+  $('m-add').hidden = edit.regions.length > 1;
+  const auto = edit.auto;
+  $('m-note').textContent = auto
+    ? `Proposed by gnssrefl's auto_mask from ${auto.files ?? '?'} SNR days, ${auto.from ?? '?'} to ${auto.to ?? '?'}`
+      + (auto.mean_rh_m !== undefined ? `: mean height ${auto.mean_rh_m} m, tidal amplitude ${auto.tidal_amp_m ?? '?'} m.` : '.')
+      + ' It is approximate; check it against the map before saving.'
+    : '';
+}
+
+function drawEdit() { drawSky(); drawFields(); }
+
+/** A change made by hand is no longer gnssrefl's proposal. */
+function touched() { edit.auto = null; $('m-said').textContent = ''; $('m-said').className = 'said'; }
+
+function openMask(proposal) {
+  const mask = state.data.mask;
+  const flat = mask.azimuths && mask.azimuths.length >= 2 ? mask.azimuths.map(Number) : [0, 360];
+  const saved = {
+    elevations: (mask.elevations || [5, 25]).map(Number),
+    regions: [[flat[0], flat[1]], ...(flat.length >= 4 ? [[flat[2], flat[3]]] : [])],
+    heights: (mask.heights || [0.5, 8]).map(Number),
+  };
+  const from = proposal ? {
+    elevations: proposal.elvlims.map(Number),
+    regions: [[proposal.azilims[0], proposal.azilims[1]], ...(proposal.azilims.length >= 4 ? [[proposal.azilims[2], proposal.azilims[3]]] : [])],
+    heights: (proposal.rhlims || saved.heights).map(Number),
+  } : saved;
+  edit.saved = mask.elevations && mask.azimuths ? saved : null;
+  edit.elevations = from.elevations.slice();
+  edit.regions = from.regions.map((one) => one.slice());
+  edit.heights = from.heights.slice();
+  edit.auto = proposal ? proposal.auto_mask || {} : null;
+  $('mask-file').textContent = mask.file && mask.elevations_from === 'invsnr'
+    ? `written to ${mask.file}` : "written to the station's invsnr input file, which is made if it is not there";
+  $('m-said').textContent = '';
+  $('m-said').className = 'said';
+  drawEdit();
+  if (!$('mask-dialog').open) $('mask-dialog').showModal();
+}
+
+async function saveMask() {
+  const body = { elvlims: edit.elevations, azilims: edit.regions.flat(), rhlims: edit.heights };
+  if (edit.auto) body.auto_mask = edit.auto;
+  $('m-save').disabled = true;
+  try {
+    const response = await fetch(`/api/data/${encodeURIComponent(state.station)}/mask`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const text = await response.text();
+    if (!response.ok) throw new Error(text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() || String(response.status));
+    $('mask-dialog').close();
+    chart.height = null;
+    await load(state.station, state.day);
+  } catch (error) {
+    $('m-said').textContent = String(error.message || error);
+    $('m-said').className = 'said bad';
+  } finally { $('m-save').disabled = false; }
+}
+
+/** Ask for days, let gnssrefl propose a mask from them, and put the proposal in the editor to be looked at. */
+async function autoMask() {
+  const held = state.data.days.map((day) => day.date);
+  if (!held.length) { openMask(null); $('m-said').textContent = 'no SNR day is held to find a mask from'; return; }
+  const chosen = await pickDays({
+    title: 'Days to find a mask from',
+    note: 'gnssrefl reads the SNR days held within the range; a week of a tidal site is usually enough',
+    most: 31, first: held[Math.max(0, held.length - 7)], last: held[held.length - 1] });
+  if (!chosen) return;
+  if (!$('mask-dialog').open) openMask(null);
+  for (const id of ['m-auto', 'm-save', 'auto-mask']) $(id).disabled = true;
+  $('m-said').className = 'said';
+  $('m-said').textContent = `gnssrefl's auto_mask is reading ${chosen[0]} to ${chosen[1]}; this takes a few seconds a day...`;
+  try {
+    const response = await fetch(`/api/data/${encodeURIComponent(state.station)}/automask`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ start: chosen[0], stop: chosen[1] }) });
+    const text = await response.text();
+    if (!response.ok) throw new Error(text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() || String(response.status));
+    openMask(JSON.parse(text));
+    $('m-said').textContent = 'a proposal, not yet saved';
+  } catch (error) {
+    $('m-said').textContent = `no mask was proposed: ${String(error.message || error)}`;
+    $('m-said').className = 'said bad';
+  } finally {
+    for (const id of ['m-auto', 'm-save', 'auto-mask']) $(id).disabled = false;
+  }
+}
+
+function bindMask() {
+  const sky = $('sky');
+  const read = (event) => {
+    const box = sky.getBoundingClientRect();
+    const x = (event.clientX - box.left) * SKY.size / box.width - SKY.centre;
+    const y = (event.clientY - box.top) * SKY.size / box.height - SKY.centre;
+    const azimuth = Math.round((Math.atan2(x, -y) * 180 / Math.PI + 360) % 360);
+    const elevation = Math.max(0, Math.min(90, Math.round(2 * 90 * (1 - Math.hypot(x, y) / SKY.radius)) / 2));
+    return [azimuth, elevation];
+  };
+  sky.addEventListener('pointerdown', (event) => {
+    const handle = event.target.closest('.handle');
+    if (!handle) return;
+    edit.drag = { handle: handle.dataset.handle, region: Number(handle.dataset.region || 0) };
+    sky.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  sky.addEventListener('pointermove', (event) => {
+    if (!edit.drag) return;
+    const [azimuth, elevation] = read(event);
+    const { handle, region } = edit.drag;
+    if (handle === 'low') edit.elevations[0] = Math.min(elevation, edit.elevations[1] - 1);
+    else if (handle === 'high') edit.elevations[1] = Math.max(elevation, edit.elevations[0] + 1);
+    else {
+      const end = handle === 'from' ? 0 : 1;
+      // an edge may not land on its region's other edge, which would be no region or a whole turn
+      if (azimuth !== edit.regions[region][1 - end] % 360) edit.regions[region][end] = azimuth;
+    }
+    touched();
+    drawEdit();
+  });
+  const drop = () => { edit.drag = null; };
+  sky.addEventListener('pointerup', drop);
+  sky.addEventListener('pointercancel', drop);
+
+  $('mask-fields').addEventListener('change', (event) => {
+    const input = event.target;
+    const value = Number(input.value);
+    // an emptied box is put back as it was, not read as zero
+    if (input.value.trim() === '' || !Number.isFinite(value)) return drawFields();
+    if (input.id === 'm-e1') edit.elevations[0] = Math.max(0, Math.min(value, edit.elevations[1] - 0.5));
+    else if (input.id === 'm-e2') edit.elevations[1] = Math.min(90, Math.max(value, edit.elevations[0] + 0.5));
+    else if (input.id === 'm-h1') edit.heights[0] = Math.max(0, Math.min(value, edit.heights[1] - 0.1));
+    else if (input.id === 'm-h2') edit.heights[1] = Math.max(value, edit.heights[0] + 0.1);
+    else if (input.dataset.region !== undefined) {
+      const region = edit.regions[Number(input.dataset.region)], end = Number(input.dataset.end);
+      const azimuth = Math.max(0, Math.min(360, value));
+      if (azimuth !== region[1 - end]) region[end] = azimuth;
+    } else return;
+    touched();
+    drawEdit();
+  });
+  $('m-regions').addEventListener('click', (event) => {
+    if (event.target.id !== 'm-remove') return;
+    edit.regions.length = 1;
+    touched();
+    drawEdit();
+  });
+  $('m-add').addEventListener('click', () => {
+    // the new region opens opposite the middle of the first, forty degrees wide
+    const [from, to] = edit.regions[0];
+    const across = Math.round(from + sweepOf(from, to) / 2 + 180) % 360;
+    edit.regions.push([(across + 340) % 360, (across + 20) % 360]);
+    touched();
+    drawEdit();
+  });
+  $('m-revert').addEventListener('click', () => openMask(null));
+  $('m-cancel').addEventListener('click', () => $('mask-dialog').close());
+  $('m-save').addEventListener('click', saveMask);
+  $('m-auto').addEventListener('click', autoMask);
+  $('edit-mask').addEventListener('click', () => openMask(null));
+  $('auto-mask').addEventListener('click', autoMask);
+  $('mask-foot').addEventListener('change', (event) => {
+    if (event.target.id !== 'mask-height') return;
+    const metres = Number(event.target.value);
+    if (!(metres > 0)) return;
+    chart.height = { station: state.station, metres };
+    renderMask();
+  });
+  bindDays();
+  // the map is laid out after the page first draws it, and again when the window changes
+  if (window.ResizeObserver) new ResizeObserver(() => fitMask()).observe($('map'));
+}
+
+// ------------------------------------------------------------ choosing days
+
+/** The range being chosen: the day first pressed, the two ends, and what the caller allows. */
+const picking = { anchor: null, first: null, last: null, most: null, settle: null };
+
+function paintPicked() {
+  for (const cell of $('days-calendar').querySelectorAll('.cell[data-date]')) {
+    const iso = cell.dataset.date;
+    cell.classList.toggle('sel', Boolean(picking.first) && iso >= picking.first && iso <= picking.last);
+  }
+  const said = $('days-said'), use = $('days-use');
+  if (!picking.first) { said.textContent = 'press the first day, then the last'; said.className = 'said'; use.disabled = true; return; }
+  const days = Math.round((Date.parse(picking.last) - Date.parse(picking.first)) / 86400000) + 1;
+  const held = state.data.days.filter((day) => day.date >= picking.first && day.date <= picking.last).length;
+  const many = picking.most && days > picking.most;
+  said.textContent = `${picking.first} to ${picking.last} · ${days} day${days === 1 ? '' : 's'}, ${held} held`
+    + (many ? ` · no more than ${picking.most} days` : '') + (held ? '' : ' · nothing is held in this range')
+    + (picking.anchor ? ' · press the last day' : '');
+  said.className = many || !held ? 'said bad' : 'said';
+  use.disabled = Boolean(many) || !held;
+}
+
+/** Open the day chooser over the station's calendar; resolves to [first, last] or null. Any page part may call it. */
+function pickDays({ title, note, most, first, last }) {
+  $('days-title').textContent = title || 'Choose days';
+  $('days-sub').textContent = note || '';
+  Object.assign(picking, { anchor: null, first: first || null, last: last || first || null, most: most || null });
+  buildCalendar($('days-calendar'), state.data.days, (cell, day) => {
+    if (day) paint(cell, ['archive', 'stream'].filter((kind) => day[kind]));
+  });
+  paintPicked();
+  $('days-dialog').showModal();
+  const chosen = $('days-calendar').querySelector('.cell.sel');
+  if (chosen) chosen.scrollIntoView({ block: 'center' });
+  return new Promise((resolve) => { picking.settle = resolve; });
+}
+
+function bindDays() {
+  const host = $('days-calendar'), dialog = $('days-dialog');
+  const span = (iso) => [picking.anchor, iso].sort();
+  host.addEventListener('click', (event) => {
+    const cell = event.target.closest('.cell[data-date]');
+    if (!cell) return;
+    if (picking.anchor) { [picking.first, picking.last] = span(cell.dataset.date); picking.anchor = null; }
+    else { picking.anchor = picking.first = picking.last = cell.dataset.date; }
+    paintPicked();
+  });
+  host.addEventListener('mouseover', (event) => {
+    const cell = event.target.closest('.cell[data-date]');
+    if (!cell || !picking.anchor) return;
+    [picking.first, picking.last] = span(cell.dataset.date);
+    paintPicked();
+  });
+  const settle = (value) => { const done = picking.settle; picking.settle = null; if (done) done(value); };
+  $('days-use').addEventListener('click', () => { const value = [picking.first, picking.last]; dialog.close(); settle(value); });
+  $('days-cancel').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => settle(null));
 }
 
 function renderOrbits() {
@@ -601,6 +1159,7 @@ async function load(station, day) {
   repaint();
   renderYears();
   renderSampling();
+  renderFiles();
   renderMask();
   renderOrbits();
   renderRuns();
@@ -617,6 +1176,7 @@ async function start() {
   catch (error) { /* the source view */ }
   bindCalendar();
   bindDay();
+  bindMask();
   const query = new URLSearchParams(location.search);
   const asked = (query.get('station') || '').toLowerCase();
   // the asked station is read at once, beside the list that fills the menu

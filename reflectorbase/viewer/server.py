@@ -21,7 +21,9 @@ except ImportError:
     fcntl = None
 
 from .. import engines, inventory, products, workspace
-from ..manage import download, services
+from datetime import date
+
+from ..manage import download, masks, services
 
 HERE = Path(__file__).resolve().parent
 #: What a file of an engine's own viewer is served as, by its suffix; no other file is served.
@@ -56,6 +58,7 @@ class Application:
                     json.loads(self.stations_file.read_text())['stations']}
         self.live = services.LiveService(workspace.root(), stations, engine.product)
         self.names = {code: item.get('name', '') for code, item in stations.items()}
+        self.positions = {code: (item.get('lat'), item.get('lon')) for code, item in stations.items()}
         #: gnssrefl's data folder, the run directories and the log of ``stream2snr``, which the data page reads.
         self.refl_code = workspace.root() / 'data' / 'refl_code'
         self.runs_root = workspace.root() / 'data' / 'runs'
@@ -126,6 +129,8 @@ class Handler(BaseHTTPRequestHandler):
             body = self.read_body()
             if route == '/api/live-keep':
                 return self.send_json(self.application.live.keep_alive())
+            if route.startswith('/api/data/'):
+                return self.data_action(route[len('/api/data/'):], body)
             if route.startswith('/api/live/'):
                 station, _, action = route[len('/api/live/'):].partition('/')
                 if action == 'start':
@@ -190,8 +195,12 @@ class Handler(BaseHTTPRequestHandler):
         station, _, action = tail.partition('/')
         application = self.application
         if action == '':
-            return self.send_json(inventory.inventory(
-                application.refl_code, application.runs_root, station, application.stream_log))
+            told = inventory.inventory(
+                application.refl_code, application.runs_root, station, application.stream_log)
+            if told['position'] is None and None not in application.positions.get(told['station'], (None, None)):
+                latitude, longitude = application.positions[told['station']]
+                told['position'] = {'lat': latitude, 'lon': longitude, 'from': 'station list'}
+            return self.send_json(told)
         if action == 'log':
             try:
                 year, doy = int(query.get('year', [''])[0]), int(query.get('doy', [''])[0])
@@ -202,6 +211,24 @@ class Handler(BaseHTTPRequestHandler):
             text = inventory.log_text(application.refl_code, station, query.get('kind', [''])[0],
                                       year, doy, application.stream_log)
             return self.send_body(text.encode('utf-8'), 'text/plain; charset=utf-8')
+        self.send_error(404, 'no such route')
+
+    def data_action(self, tail: str, body: dict[str, Any]) -> None:
+        """Write a station's mask, or ask gnssrefl what mask its SNR days suggest."""
+        station, _, action = tail.partition('/')
+        station = station.lower()
+        application = self.application
+        if not inventory.STATION.match(station):
+            raise ValueError('a station is four letters or digits')
+        if action == 'mask':
+            latitude, longitude = application.positions.get(station, (None, None))
+            return self.send_json({'invsnr': masks.write(application.refl_code, station, body, latitude, longitude)})
+        if action == 'automask':
+            try:
+                start, stop = date.fromisoformat(str(body.get('start'))), date.fromisoformat(str(body.get('stop')))
+            except ValueError:
+                raise ValueError('start and stop are days written as 2026-12-31') from None
+            return self.send_json(masks.discover(application.refl_code, station, start, stop))
         self.send_error(404, 'no such route')
 
     def engine_file(self, name: str) -> None:
