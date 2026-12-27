@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>Config</title>
+<title>Configuration</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/vendor/leaflet.css">
 <script src="/vendor/leaflet.js"></script>
@@ -1414,7 +1414,7 @@ async function load(station, day) {
   state.failed = new Map((data.failed || []).map((one) => [one.date, one]));
   state.day = null;
   $('main').hidden = false;
-  document.title = `Config - ${station.toUpperCase()}`;
+  document.title = `Configuration - ${station.toUpperCase()}`;
   renderTiles();
   renderCalendar();
   repaint();
