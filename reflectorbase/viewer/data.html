@@ -419,8 +419,8 @@ function provenanceRows(kind, told) {
   const rows = [];
   const add = (label, value) => { if (value !== undefined && value !== null && value !== '') rows.push([label, value]); };
   if (kind === 'archive') {
-    add('RINEX', told.rinex ? `<span class="mono">${esc(told.rinex)}</span>` : '');
     add('archive', esc(told.archive));
+    add('RINEX', told.rinex ? `<span class="mono">${esc(told.rinex)}</span>` : '');
     add('orbit', told.orbit ? orbitLine(told.orbit) : esc(told.orbit_option));
     add('gnssrefl', esc(told.gnssrefl));
   } else {
