@@ -189,7 +189,6 @@
     <a href="/data" class="on">Data</a>
   </nav>
   <select id="station" aria-label="station"></select>
-  <span class="dim" id="generated"></span>
   <a id="psmsl" class="outlink" target="_blank" rel="noopener" hidden>PSMSL page ↗</a>
 </header>
 <div id="fail"></div>
@@ -1156,16 +1155,14 @@ async function load(station, day) {
   state.station = station;
   showPsmsl();
   $('fail').textContent = '';
-  $('generated').textContent = 'reading...';
   let data;
   try { data = await getJSON(`/api/data/${encodeURIComponent(station)}`); }
-  catch (error) { $('fail').textContent = String(error.message || error); $('generated').textContent = ''; return; }
+  catch (error) { $('fail').textContent = String(error.message || error); return; }
   if (station !== state.station) return;
   state.data = data;
   state.byDate = new Map(data.days.map((one) => [one.date, one]));
   state.day = null;
   $('main').hidden = false;
-  $('generated').textContent = `as of ${when(data.generated)}`;
   document.title = `Data - ${station.toUpperCase()}`;
   renderTiles();
   renderCalendar();
