@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>Data</title>
+<title>Config</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/vendor/leaflet.css">
 <script src="/vendor/leaflet.js"></script>
@@ -201,7 +201,7 @@
   <nav>
     <a href="/stations">Station Map</a>
     <a href="/live">Live Viewer</a>
-    <a href="/data" class="on">Data</a>
+    <a href="/data" class="on">Config</a>
   </nav>
   <select id="station" aria-label="station"></select>
   <a id="psmsl" class="outlink" target="_blank" rel="noopener" hidden>PSMSL page ↗</a>
@@ -656,12 +656,31 @@ function openReplay() {
         `<option value="${esc(one.name)}"${one.current ? ' selected' : ''}>${esc(one.title)} ${esc(one.version)}</option>`).join('')}</select>`
     : "this instance's";
   const rows = [['station', esc(state.station)], ['days', `${esc(days[0])} to ${esc(days[days.length - 1])}`],
-                ['data', `${days.length} day${days.length === 1 ? '' : 's'}`], ['engine', engines]];
+                ['data', `${days.length} day${days.length === 1 ? '' : 's'}`], ['engine', engines],
+                ['days for bootstrap', `<input id="replay-settle" type="number" min="0" max="${days.length - 1}" step="1" style="width:64px">`
+                                       + ` <span class="dim">of the ${days.length} selected</span>`],
+                ['bootstrap', '<span id="replay-settle-range"></span>'], ['output', '<span id="replay-output-range"></span>']];
   const line = ([label, value]) => `<tr><th>${label}</th><td>${value}</td></tr>`;
   // what the engine will be given sits in a box of its own under the engine
   $('replay-what').innerHTML = rows.map(line).join('')
     + `<tr><td colspan="2"><table class="given">${configRows().map(line).join('')}</table></td></tr>`;
   $('replay-said').textContent = '';
+  // the first days settle the engine and are not scored; the engine's own length is offered, short of the last day
+  const settle = $('replay-settle');
+  const span = (list) => !list.length ? 'none' : `${list[0]}${list.length > 1 ? ` to ${list[list.length - 1]}` : ''} · ${list.length} day${list.length === 1 ? '' : 's'}`;
+  const offered = () => {
+    const engine = replaying.engines.find((one) => one.name === ($('replay-engine') || {}).value) || {};
+    return Math.max(0, Math.min(days.length - 1, Number(engine.bootstrap_days) || 0));
+  };
+  const say = () => {
+    const count = Math.max(0, Math.min(days.length - 1, Math.round(Number(settle.value) || 0)));
+    $('replay-settle-range').textContent = span(days.slice(0, count));
+    $('replay-output-range').textContent = span(days.slice(count));
+  };
+  settle.value = offered();
+  settle.addEventListener('input', say);
+  if ($('replay-engine')) $('replay-engine').addEventListener('change', () => { settle.value = offered(); say(); });
+  say();
   $('replay-dialog').showModal();
 }
 
@@ -672,7 +691,8 @@ async function startReplay() {
   try {
     const response = await fetch(`/api/data/${encodeURIComponent(station)}/replay`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ days: [...fetching.picked].sort(), engine }) });
+      body: JSON.stringify({ days: [...fetching.picked].sort(), engine,
+                             bootstrap_days: Math.max(0, Math.round(Number(($('replay-settle') || {}).value) || 0)) }) });
     const text = await response.text();
     if (!response.ok) throw new Error(text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() || String(response.status));
     $('replay-dialog').close();
@@ -705,7 +725,7 @@ function runState(run) {
 
 function renderReplays(runs) {
   $('replays').innerHTML = runs.length
-    ? '<thead><tr><th>run</th><th>engine</th><th>covers</th><th>state</th></tr></thead>'
+    ? '<thead><tr><th>run</th><th>engine</th><th>date range</th><th>state</th></tr></thead>'
       + runs.map((run) => `<tr><td class="mono">${runLink(run)}</td>`
         + `<td>${esc(run.engine || '')}</td>`
         + `<td>${run.first ? `${esc(run.first)} to ${esc(run.last)}` : ''}</td><td>${runState(run)}</td></tr>`).join('')
@@ -821,8 +841,8 @@ function runsCard(iso) {
     return `<div class="kind absent" style="grid-column:1/-1"><h3>${swatch}Replays including this day</h3>no data</div>`;
   }
   return `<div class="kind" style="grid-column:1/-1"><h3>${swatch}Replays including this day</h3>`
-    + '<table class="grid"><thead><tr><th>run</th><th>kind</th><th>engine</th><th>covers</th><th>state</th></tr></thead>'
-    + covering.map((run) => `<tr><td class="mono">${runLink(run)}</td><td>${esc(run.kind)}</td>`
+    + '<table class="grid"><thead><tr><th>run</th><th>engine</th><th>date range</th><th>state</th></tr></thead>'
+    + covering.map((run) => `<tr><td class="mono">${runLink(run)}</td>`
       + `<td>${esc(run.engine || 'not named')}</td><td>${esc(run.first)} to ${esc(run.last)}</td>`
       + `<td>${run.finished ? 'finished ' + esc(when(run.finished).slice(0, 16)) : 'not finished'}</td></tr>`).join('')
     + '</table></div>';
@@ -1351,7 +1371,7 @@ async function load(station, day) {
   state.failed = new Map((data.failed || []).map((one) => [one.date, one]));
   state.day = null;
   $('main').hidden = false;
-  document.title = `Data - ${station.toUpperCase()}`;
+  document.title = `Config - ${station.toUpperCase()}`;
   renderTiles();
   renderCalendar();
   repaint();

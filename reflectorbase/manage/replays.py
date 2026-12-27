@@ -31,7 +31,8 @@ class Replays:
         self.held: dict[str, bootstrap.Processing] = {}
         self.lock = threading.Lock()
 
-    def start(self, station: str, days: list[date], engine: str | None = None) -> dict[str, Any]:
+    def start(self, station: str, days: list[date], engine: str | None = None,
+              bootstrap_days: int = 0) -> dict[str, Any]:
         """Start an engine over the days named that hold an SNR file, and say what was started.
 
         The engine is this instance's own unless another of the same product is named."""
@@ -47,6 +48,8 @@ class Replays:
         held = sorted({day for day in days if feed.day_file(self.refl_code, station, day, False) is not None})
         if not held:
             raise ValueError('none of those days holds an SNR file')
+        if not 0 <= bootstrap_days < len(held):
+            raise ValueError(f'the bootstrap is from 0 to {len(held) - 1} of the {len(held)} days, so that a day is left to output')
         with self.lock:
             if any(one.station == station and one.state in ('waiting', 'running') for one in self.held.values()):
                 raise RuntimeError(f'a replay of {station} is already running')
@@ -59,6 +62,9 @@ class Replays:
             self.held[name] = processing
         # The station files are read now, as the engine is about to read them, and kept in the run once it exists.
         used = self.config(station, chosen, held)
+        # the first days settle the engine: they are run like the rest and left out when the run is scored
+        used['bootstrap_days'] = bootstrap_days
+        used['output_from'] = held[bootstrap_days].isoformat()
         threading.Thread(target=processing.run, args=(list(processing.days),), daemon=True).start()
         threading.Thread(target=self._keep_config, args=(processing.run_dir, used), daemon=True).start()
         return processing.status()

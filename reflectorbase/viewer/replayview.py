@@ -19,6 +19,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
+from .. import products
 from ..manage import gauges
 from . import evidence, fresnel, rundir
 
@@ -38,6 +41,7 @@ class Views:
         self.gauge_listing = Path(gauge_listing)
         self.runs: dict[str, rundir.Run] = {}
         self.gauges: dict[str, dict[str, Any]] = {}
+        self.scores: dict[str, tuple[Any, dict[str, Any]]] = {}
         self.lock = threading.Lock()
 
     def path(self, name: str) -> Path:
@@ -165,11 +169,75 @@ class Views:
             'session': {'state': 'running' if running else 'idle', 'station': run.station, 'message': ''},
             'notes': [], 'fresnel': panel, 'gauge': gauge, 'reference': None, 'checkpoint_available': True,
             'config': config,
+            'stats': self.stats(name, run, config),
             'replay': {'name': name, 'running': running,
                        'finished': run.metadata.get('finished_at_utc'),
                        'processed': (replay or {}).get('processed'), 'total': (replay or {}).get('total'),
                        'state': (replay or {}).get('state'), 'message': (replay or {}).get('message') or ''},
         }
+
+    # -- how the run compares with its gauge --------------------------------
+
+    def stats(self, name: str, run: rundir.Run, config: dict[str, Any] | None) -> dict[str, Any] | None:
+        """The run's errors against its gauge over the days it outputs: the measures ``reflectorbase score``
+        takes, and how the errors are spread. None until there is a gauge beside the run."""
+        gauge = run.path / 'gauge.csv'
+        tide = run.path / 'tide_estimates.jsonl'
+        if not (gauge.is_file() and tide.is_file()):
+            return None
+        mark = (tide.stat().st_mtime_ns, gauge.stat().st_mtime_ns, (config or {}).get('output_from'))
+        with self.lock:
+            held = self.scores.get(name)
+        if held is not None and held[0] == mark:
+            return held[1]
+        told = self._stats(run.path, gauge, config)
+        with self.lock:
+            self.scores[name] = (mark, told)
+        return told
+
+    @staticmethod
+    def _stats(path: Path, gauge: Path, config: dict[str, Any] | None) -> dict[str, Any]:
+        told: dict[str, Any] = {'bootstrap': None, 'series': {}}
+        start = None
+        settle = int((config or {}).get('bootstrap_days') or 0)
+        if settle and (config or {}).get('output_from') and (config or {}).get('days'):
+            start = datetime.fromisoformat(config['output_from']).replace(tzinfo=timezone.utc).timestamp()
+            first = datetime.fromisoformat(config['days'][0]).replace(tzinfo=timezone.utc).timestamp()
+            told['bootstrap'] = {'days': settle, 'from': first, 'until': start}
+        try:
+            product = products.of_run(path)
+            estimates = product.read_estimates(path)
+            reference = product.read_reference(gauge)
+            judged = products.judge(product, estimates, reference, start, None)
+        except (ValueError, KeyError, OSError) as error:
+            return {**told, 'error': str(error)}
+        output, measures = next(iter(judged.items()))
+        if 'error' in measures:
+            return {**told, 'error': measures['error']}
+        told['window_utc'] = measures['window_utc']
+        low, high = (products.parse_utc(one) for one in measures['window_utc'])
+        for which in ('nowcast', 'lagged'):
+            if which not in measures:
+                continue
+            series = getattr(estimates[output], which)
+            inside = (series.times >= low) & (series.times <= high)
+            # the error as the score takes it: against the gauge at the same instant, less its own median
+            error = series.values[inside] - np.interp(series.times[inside], reference.times, reference.values)
+            error = (error - np.median(error)) * 100.0
+            spread = float(error.std())
+            # a spread a few wild errors cannot stretch: what the middle half of them says a normal one would be
+            robust = float(1.4826 * np.median(np.abs(error)))
+            reach = float(min(60.0, max(5.0, np.ceil(max(5.0 * robust, 1.5 * np.percentile(np.abs(error), 95))))))
+            width = 0.5 if reach <= 10 else 1.0 if reach <= 25 else 2.0
+            edges = np.arange(-reach, reach + width / 2, width)
+            counts, _ = np.histogram(error, bins=edges)
+            told['series'][which] = {
+                **{key: value for key, value in measures[which].items() if isinstance(value, (int, float))},
+                'std_cm': spread, 'robust_std_cm': robust, 'max_cm': float(np.abs(error).max()),
+                'histogram': {'edges_cm': [float(one) for one in edges], 'counts': [int(one) for one in counts],
+                              'beyond': int((np.abs(error) > reach).sum())},
+            }
+        return told
 
     def window(self, name: str, start: float | None, stop: float | None, points: int) -> dict[str, Any]:
         run = self.run(name)

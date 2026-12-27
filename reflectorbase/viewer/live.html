@@ -291,16 +291,35 @@
   /* a replay is one run looked at: nothing of it is started, stopped or chosen here, and only its plots are drawn */
   body.replay #station, body.replay #bootstrap-controls, body.replay #start, body.replay #stop,
   body.replay #bootstrap-progress, body.replay #bottom, body.replay #live { display: none !important; }
-  #replay-config { margin: 6px 14px 14px; border: 1px solid var(--line); border-radius: 6px; padding: 9px 12px; font-size: 12px; }
-  #replay-config[hidden] { display: none; }
-  #replay-config h2 { margin: 0 0 6px; font-size: 12px; font-weight: 650; }
-  #replay-config table { border-collapse: collapse; }
-  #replay-config th { text-align: left; font-weight: 500; color: var(--dim); padding: 1px 14px 1px 0; vertical-align: top; }
-  #replay-config td { padding: 1px 0; }
-  #replay-config .mono, #replay-config pre { font: 11px/1.5 ui-monospace, Menlo, monospace; }
-  #replay-config pre { margin: 6px 0 0; padding: 8px; background: var(--panel); border: 1px solid var(--line);
-                       border-radius: 5px; max-height: 320px; overflow: auto; }
-  #replay-config summary { cursor: pointer; color: var(--dim); margin-top: 6px; }
+  /* under a run's plots: how it compares with its gauge and what it was made with, beside its mask on the map,
+     laid out as the live page lays out its tracks and its zones */
+  #replay-bottom { display: grid; gap: 12px; padding: 10px 14px 4px; border-top: 1px solid var(--line);
+                   grid-template-columns: minmax(min(480px, 55vw), 1.4fr) minmax(min(360px, 38vw), 520px); }
+  #replay-bottom[hidden] { display: none; }
+  @media (max-width: 640px) { #replay-bottom { grid-template-columns: 1fr; } }
+  #rleft, #rright { display: flex; flex-direction: column; min-width: 0; }
+  #rleft > .card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #rleft > .card > .body { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px; font-size: 12px; }
+  @media (min-width: 641px) { #rleft { contain: size; } }
+  @media (max-width: 640px) { #rleft > .card > .body { max-height: 420px; } }
+  #rright[hidden] { display: none; }
+  #replay-map { width: 100%; aspect-ratio: 1 / 1; min-height: min(360px, 27vh); max-height: min(560px, 42vh);
+                background: var(--panel); }
+  #replay-told h2 { margin: 0 0 6px; font-size: 12px; font-weight: 650; }
+  #replay-told h2 small { font-weight: 400; color: var(--dim); margin-left: 8px; }
+  #replay-told table { border-collapse: collapse; }
+  #replay-told th { text-align: left; font-weight: 500; color: var(--dim); padding: 1px 14px 1px 0; vertical-align: top; }
+  #replay-told td { padding: 1px 0; }
+  #replay-told td.num { text-align: right; padding-left: 18px; font-variant-numeric: tabular-nums; }
+  #replay-told thead th { padding-left: 18px; text-align: right; }
+  #replay-told thead th:first-child { padding-left: 0; }
+  #replay-told .mono, #replay-told pre { font: 11px/1.5 ui-monospace, Menlo, monospace; }
+  #replay-told pre { margin: 6px 0 0; padding: 8px; background: var(--panel); border: 1px solid var(--line);
+                     border-radius: 5px; max-height: 320px; overflow: auto; }
+  #replay-told summary { cursor: pointer; color: var(--dim); margin-top: 6px; }
+  #replay-stats { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  #replay-stats .hists { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 10px; }
+  #replay-stats .swatch2 { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
   #replay-tag { font-size: 12px; }
   #replay-tag b { font-weight: 650; }
   #replay-tag .rdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #1a7f37;
@@ -313,7 +332,7 @@
   <nav>
     <a href="/stations">Station Map</a>
     <a href="/live" class="on">Live<span class="wide"> Viewer</span></a>
-    <a href="/data">Data</a>
+    <a href="/data">Config</a>
   </nav>
   <select id="station"></select>
   <span id="replay-tag" hidden></span>
@@ -347,7 +366,14 @@
 <div id="notes" hidden></div>
 <div id="starting" hidden>starting engine... this will take a few minutes</div>
 <div id="charts"></div>
-<div id="replay-config" hidden></div>
+<div id="replay-bottom" hidden>
+  <div id="rleft">
+    <section class="card"><div class="body" id="replay-told"><div id="replay-stats"></div><div id="replay-config"></div></div></section>
+  </div>
+  <div id="rright">
+    <section class="card"><h2>Station mask</h2><div id="replay-map"></div></section>
+  </div>
+</div>
 <div id="bottom">
   <div id="bleft">
     <section class="card">
@@ -564,6 +590,12 @@ function annotations() {
     ctx.rect(left, top, width, height);
     ctx.clip();
     const cadence = state.health?.run?.output_interval_sec || 120;
+    // a run's bootstrap days, which settle the engine and are not scored, stand in grey
+    if (state.settle) {
+      const from = u.valToPos(Math.min(state.settle[0], state.span[0]), 'x', true);
+      ctx.fillStyle = 'rgba(107,114,128,.20)';
+      ctx.fillRect(from, top, u.valToPos(state.settle[1], 'x', true) - from, height);
+    }
     // a span with nothing published at all is drawn stronger than one the engine declined
     const silence = series.unavailable.silence_reason;
     const reasons = series.unavailable.reason || [];
@@ -688,6 +720,9 @@ const fitScale = () => Math.min(1, Math.max(0.5, window.innerHeight / 1330));
 const BLANK = { offset_m: null, gauge: { t: [], level: [] }, nowcast: { t: [], rh: [] },
                 lagged: { t: [], rh: [] }, arcs: { t: [], rh: [], accepted: [] } };
 
+/** True while a run's gauge is still being fetched: its plots are drawn ready for it and not without it. */
+const gaugePending = () => Boolean(REPLAY) && (!state.health || (state.health.gauge || {}).state === 'searching');
+
 const PANELS = {
   level: {
     height: 480,
@@ -697,7 +732,7 @@ const PANELS = {
       const s = state.series || BLANK;
       const tables = [], series = [];
       // Before the data is read a gauge is taken to be there, as it is at most stations.
-      if (!state.series || (s.gauge.t.length && s.offset_m !== null)) {
+      if (!state.series || gaugePending() || (s.gauge.t.length && s.offset_m !== null)) {
         // The gauge keeps its own datum, so it is moved to the antenna's.
         tables.push([s.gauge.t, s.gauge.level.map(
           (v) => (v === null || v === undefined) ? v : v - s.offset_m)]);
@@ -724,7 +759,7 @@ const PANELS = {
     zero: true,
     build() {
       const s = state.series || BLANK;
-      if (state.series && (!s.gauge.t.length || s.offset_m === null)) {
+      if (state.series && !gaugePending() && (!s.gauge.t.length || s.offset_m === null)) {
         return { empty: 'no gauge to compare with' };
       }
       const gauge = gaugeReader(s);
@@ -868,7 +903,7 @@ function clearSelections() {
 }
 
 function signature() {
-  return `${JSON.stringify(state.plots.folded)}|${!state.series || state.series.gauge.t.length ? 'g' : ''}`;
+  return `${JSON.stringify(state.plots.folded)}|${!state.series || gaugePending() || state.series.gauge.t.length ? 'g' : ''}`;
 }
 
 function draw() {
@@ -1483,6 +1518,11 @@ function errorTile(colour, label, error) {
 /** Fill the header tiles: the nowcast, gauge and newest lagged levels on the
     water level plot, and each estimate's difference from the gauge on the error plot. */
 function renderTiles() {
+  if (REPLAY) {
+    // a run is looked at whole, so the newest value alone is not headed above its plots
+    for (const key of ORDER) if ($(`tiles-${key}`)) $(`tiles-${key}`).innerHTML = '';
+    return;
+  }
   const level = $('tiles-level');
   if (level) {
     const height = state.health && state.health.fresnel && state.health.fresnel.height;
@@ -2191,7 +2231,7 @@ async function tick() {
     state.now = payload.now;
     syncClock(payload.now);
     renderHealth(payload);
-    if (REPLAY) { renderReplay(payload); renderReplayConfig(payload); }
+    if (REPLAY) { renderReplay(payload); renderReplayStats(payload); renderReplayConfig(payload); }
     if (state.engineView) showEngineView();
     if (state.engineOnly) {
       // The engine's own viewer draws everything below the header and reads the run directory itself.
@@ -2239,13 +2279,23 @@ function renderReplay(payload) {
 
 /** The station files the run was started with, as it kept them: the few settings that shape an estimate, then each file whole. */
 function renderReplayConfig(payload) {
+  $('replay-bottom').hidden = false;
   const host = $('replay-config');
   const config = payload.config;
   const run = (payload.run || {}).name || REPLAY;
   if (!config) {
-    host.hidden = false;
-    host.innerHTML = '<h2>Configuration</h2><span style="color:var(--dim)">this run kept no record of the station files it was made with</span>';
+    host.innerHTML = '<h2>Configuration used</h2><span style="color:var(--dim)">this run kept no record of the station files it was made with</span>';
+    $('rright').hidden = true;
+    state.settle = null;
     return;
+  }
+  // the bootstrap days are shaded on the plots from the first poll, gauge or no gauge
+  const day = (text) => Date.parse(text + 'T00:00:00Z') / 1000;
+  const settle = config.bootstrap_days && config.output_from && (config.days || []).length
+    ? [day(config.days[0]), day(config.output_from)] : null;
+  if (JSON.stringify(settle) !== JSON.stringify(state.settle)) {
+    state.settle = settle;
+    for (const entry of state.charts) entry.chart.redraw(false);
   }
   if (host.dataset.run === run && host.dataset.files === String(Object.keys(config.files || {}).length)) return;
   host.dataset.run = run;
@@ -2255,18 +2305,137 @@ function renderReplayConfig(payload) {
   const two = (list, unit) => list && list.length >= 2
     ? list.reduce((out, one, i) => i % 2 ? out : [...out, `${one}${unit} to ${list[i + 1]}${unit}`], []).join(', ') : null;
   const engine = config.engine || {};
+  const days = config.days || [];
+  const count = (n) => `${n} day${n === 1 ? '' : 's'}`;
+  const settled = Number(config.bootstrap_days) || 0;
   const rows = [['engine', `${engine.title || engine.name || ''} ${engine.version || ''}`.trim()],
                 ['started', (config.started_utc || '').replace('T', ' ').replace('Z', ' UTC')],
-                ['days', (config.days || []).length ? `${config.days[0]} to ${config.days[config.days.length - 1]}, ${config.days.length} of data` : null],
+                ['days', days.length ? `${days[0]} to ${days[days.length - 1]}, ${count(days.length)} of data` : null],
+                ['bootstrap', days.length && config.bootstrap_days !== undefined
+                  ? (settled ? `${days[0]} to ${days[settled - 1]}, ${count(settled)}` : 'none') : null],
+                ['output', days.length && config.bootstrap_days !== undefined
+                  ? `${days[settled]} to ${days[days.length - 1]}, ${count(days.length - settled)}` : null],
                 ...(invsnr ? [['elevation', two(invsnr.elvlims, '°')], ['azimuth', two(invsnr.azilims, '°')],
                               ['reflector height', two(invsnr.rhlims, ' m')],
                               ['knot spacing', invsnr.knot_space === undefined ? null : `${invsnr.knot_space} h`]] : [])]
     .filter(([, value]) => value);
-  host.hidden = false;
   host.innerHTML = '<h2>Configuration used</h2>'
     + `<table>${rows.map(([label, value]) => `<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>`).join('')}</table>`
     + files.map(([name, values]) => `<details><summary><span class="mono">${esc(name)}</span></summary>`
       + `<pre>${esc(JSON.stringify(values, null, 1))}</pre></details>`).join('');
+  drawReplayMask(invsnr);
+}
+
+/** How the errors of one series are spread: bars a bin wide, and the curve a normal spread of the same middle would trace. */
+function histogram(told, colour, label) {
+  const { edges_cm: edges, counts, beyond } = told.histogram;
+  const W = 300, H = 132, L = 8, R = 8, T = 6, B = 26;
+  const reach = edges[edges.length - 1], width = edges[1] - edges[0];
+  const total = counts.reduce((sum, one) => sum + one, 0) + beyond;
+  const sigma = told.robust_std_cm || told.std_cm || 1;
+  const normal = (x) => total * width * Math.exp(-0.5 * (x / sigma) ** 2) / (sigma * Math.sqrt(2 * Math.PI));
+  const top = Math.max(1, ...counts, normal(0));
+  const x = (cm) => L + (cm + reach) / (2 * reach) * (W - L - R);
+  const y = (count) => T + (1 - count / top) * (H - T - B);
+  let svg = '';
+  counts.forEach((count, index) => {
+    if (!count) return;
+    const x0 = x(edges[index]), x1 = x(edges[index + 1]);
+    svg += `<rect x="${(x0 + 0.5).toFixed(1)}" y="${y(count).toFixed(1)}" width="${Math.max(1, x1 - x0 - 1).toFixed(1)}" `
+      + `height="${(y(0) - y(count)).toFixed(1)}" fill="${colour}" fill-opacity=".75">`
+      + `<title>${edges[index]} to ${edges[index + 1]} cm: ${count} estimates</title></rect>`;
+  });
+  let curve = '';
+  for (let step = 0; step <= 80; step++) {
+    const cm = -reach + 2 * reach * step / 80;
+    curve += `${step ? 'L' : 'M'} ${x(cm).toFixed(1)} ${y(normal(cm)).toFixed(1)} `;
+  }
+  svg += `<path d="${curve}" fill="none" stroke="#16181d" stroke-width="1.2" stroke-dasharray="4 3"/>`;
+  svg += `<line x1="${L}" y1="${y(0)}" x2="${W - R}" y2="${y(0)}" stroke="#dfe3e8"/>`;
+  for (const tick of [-reach, -reach / 2, 0, reach / 2, reach]) {
+    svg += `<line x1="${x(tick)}" y1="${y(0)}" x2="${x(tick)}" y2="${y(0) + 4}" stroke="#8b949e"/>`
+      + `<text x="${x(tick)}" y="${y(0) + 15}" text-anchor="middle" font-size="10" fill="#6b7280">${tick}</text>`;
+  }
+  return `<div><div><span class="swatch2" style="background:${colour}"></span>${esc(label)} <span style="color:var(--dim)">(cm)</span></div>`
+    + `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)} errors">${svg}</svg>`
+    + `<div style="color:var(--dim)">${beyond ? `${beyond} beyond ±${reach} cm · ` : ''}dashed: a normal spread of ${sigma.toFixed(1)} cm</div></div>`;
+}
+
+/** The run against its gauge: the measures ``reflectorbase score`` takes, and how the errors are spread. */
+function renderReplayStats(payload) {
+  const host = $('replay-stats');
+  const stats = payload.stats, gauge = payload.gauge || {};
+  const key = JSON.stringify([stats, gauge.state, gauge.message]);
+  if (host.dataset.key === key) return;
+  host.dataset.key = key;
+  const head = (note) => `<h2>Error statistics${note ? `<small>${esc(note)}</small>` : ''}</h2>`;
+  if (!stats || stats.error) {
+    host.innerHTML = head('') + `<span style="color:var(--dim)">${esc(
+      stats && stats.error ? `not scored: ${stats.error}`
+      : gauge.state === 'searching' ? 'reading the tide gauge for these days...'
+      : gauge.state === 'failed' ? `the tide gauge could not be read: ${gauge.message}`
+      : 'no tide gauge within reach of this station, so there is nothing to score against')}</span>`;
+    return;
+  }
+  const series = [['nowcast', COLOR.edge], ['lagged', COLOR.lagged]].filter(([name]) => stats.series[name]);
+  const fixed = (value, digits) => value === undefined || value === null ? '—' : Number(value).toFixed(digits);
+  const measures = [['estimates', 'count', 0], ['RMSE, cm', 'rmse_cm', 1], ['median error, cm', 'median_cm', 1],
+                    ['95% within, cm', 'p95_cm', 1], ['99% within, cm', 'p99_cm', 1], ['largest, cm', 'max_cm', 1],
+                    ['over 25 cm, %', 'over_25cm_pct', 2], ['best lag, min', 'best_lag_min', 0]];
+  const window = (stats.window_utc || []).map((one) => one.replace('T', ' ').replace(/:00Z$/, '').replace('Z', '')).join(' to ');
+  host.innerHTML = head(stats.bootstrap ? 'Bootstrap period (shaded grey) not scored' : '')
+    + `<div style="color:var(--dim);margin-bottom:6px">against the tide gauge, ${esc(window)} UTC, each series less its own median error</div>`
+    + `<table><thead><tr><th></th>${series.map(([name]) => `<th>${name}</th>`).join('')}</tr></thead>`
+    + measures.map(([label, field, digits]) => `<tr><th>${label}</th>`
+      + series.map(([name]) => `<td class="num">${fixed(stats.series[name][field], digits)}</td>`).join('') + '</tr>').join('')
+    + '</table>'
+    + `<div class="hists">${series.map(([name, colour]) => histogram(stats.series[name], colour, `${name} − gauge`)).join('')}</div>`;
+}
+
+/** The ground the run's mask kept, on a map of the station, drawn as the Config page draws a station's mask:
+    reflections from elevation e fall H / tan(e) from the antenna, for a reflector in the middle of the mask's heights. */
+function drawReplayMask(invsnr) {
+  const host = $('replay-map');
+  const usable = window.L && invsnr && Number.isFinite(Number(invsnr.lat)) && Number.isFinite(Number(invsnr.lon))
+    && (invsnr.elvlims || []).length >= 2 && (invsnr.azilims || []).length >= 2;
+  $('rright').hidden = !usable;
+  if (!usable || host.dataset.drawn) return;
+  host.dataset.drawn = '1';
+  const at = [Number(invsnr.lat), Number(invsnr.lon)];
+  const away = (azimuth, metres) => {
+    const a = azimuth * Math.PI / 180;
+    return [at[0] + metres * Math.cos(a) / 111320, at[1] + metres * Math.sin(a) / (111320 * Math.cos(at[0] * Math.PI / 180))];
+  };
+  const heights = (invsnr.rhlims || []).length >= 2 ? invsnr.rhlims : [5, 5];
+  const height = (Number(heights[0]) + Number(heights[1])) / 2;
+  const near = height / Math.tan(Number(invsnr.elvlims[1]) * Math.PI / 180);
+  const far = height / Math.tan(Math.max(Number(invsnr.elvlims[0]), 0.5) * Math.PI / 180);
+  const shapes = [];
+  for (let i = 0; i + 1 < invsnr.azilims.length; i += 2) {
+    const from = Number(invsnr.azilims[i]);
+    const sweep = ((Number(invsnr.azilims[i + 1]) - from) % 360 + 360) % 360 || 360;
+    const steps = Math.max(8, Math.ceil(sweep / 2));
+    const arc = (metres) => Array.from({ length: steps + 1 }, (_, k) => away(from + sweep * k / steps, metres));
+    shapes.push(sweep >= 360 ? [arc(far), arc(near)] : [[...arc(far), ...arc(near).reverse()]]);
+  }
+  const map = L.map(host, { zoomControl: true, maxZoom: MAX_ZOOM, zoomSnap: 0.25 }).setView(at, TILES_NATIVE_ZOOM);
+  L.tileLayer(TILES, { attribution: TILES_ATTRIBUTION, maxZoom: MAX_ZOOM, maxNativeZoom: TILES_NATIVE_ZOOM }).addTo(map);
+  L.control.scale({ metric: true, imperial: false, maxWidth: 120 }).addTo(map);
+  northArrow().addTo(map);
+  for (const metres of RANGE_RINGS_M) {
+    L.circle(at, { radius: metres, fill: false, color: '#6b7280', weight: 1, dashArray: '3 4', opacity: 0.7,
+                   interactive: false }).addTo(map);
+    ringLabel(at[0], at[1], metres).addTo(map);
+  }
+  L.circleMarker(at, { radius: 4, color: '#cf222e', fillColor: '#cf222e', fillOpacity: 1, weight: 1 }).addTo(map);
+  const mask = L.polygon(shapes, { color: '#1f6feb', weight: 2, fillColor: '#1f6feb', fillOpacity: 0.3, opacity: 0.95,
+                                   smoothFactor: 0 }).addTo(map);
+  const fit = () => {
+    map.invalidateSize();
+    map.fitBounds(mask.getBounds().extend(at), { padding: [48, 48], maxZoom: MAX_ZOOM, animate: false });
+  };
+  setTimeout(fit, 0);
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(host);
 }
 
 /** A run that is done and has its gauge changes no more, so it need not be read again. */

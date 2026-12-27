@@ -304,7 +304,11 @@ class Handler(BaseHTTPRequestHandler):
                 days = [date.fromisoformat(str(one)) for one in body.get('days') or []]
             except ValueError:
                 raise ValueError('days are written as 2026-12-31') from None
-            return self.send_json(application.replays.start(station, days, str(body.get('engine') or '') or None))
+            try:
+                settle = int(body.get('bootstrap_days') or 0)
+            except (TypeError, ValueError):
+                raise ValueError('the days for bootstrap are a whole number') from None
+            return self.send_json(application.replays.start(station, days, str(body.get('engine') or '') or None, settle))
         if action == 'automask':
             try:
                 start, stop = date.fromisoformat(str(body.get('start'))), date.fromisoformat(str(body.get('stop')))
