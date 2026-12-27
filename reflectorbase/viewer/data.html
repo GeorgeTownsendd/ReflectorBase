@@ -167,7 +167,7 @@
 <header>
   <h1>ReflectorBase</h1>
   <nav>
-    <a href="/stations">Stations</a>
+    <a href="/stations">Station Map</a>
     <a href="/live">Live Viewer</a>
     <a href="/data" class="on">Data</a>
   </nav>
@@ -191,7 +191,7 @@
     </div>
     <div id="tright">
       <section class="card">
-        <h2>Station mask <small id="mask-from"></small>
+        <h2>Station mask
           <span class="spacer"></span>
           <button id="edit-mask" title="set the elevations and azimuths by hand">Edit mask</button>
         </h2>
@@ -624,7 +624,6 @@ function drawnHeight() {
 
 function renderMask() {
   const mask = state.data.mask, position = state.data.position;
-  $('mask-from').textContent = mask.file ? `from ${mask.file}` : 'no station file yet';
   const map = ensureMap(position);
   const height = drawnHeight();
   // the map itself shows a mask; only its absence is put in words
