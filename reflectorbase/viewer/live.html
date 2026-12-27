@@ -373,7 +373,7 @@ const state = {
   station: '', stations: [], run: null, health: null, series: null, now: 0, span: [0, 1], view: [0, 1],
   windowSec: 21600, autoWindow: true, dataStart: null, follow: true, charts: [], yRange: {}, signature: null, dragKey: null,
   plots: { hidden: {}, folded: {} }, zone: 'local',
-  seq: 0, pending: 0, timer: null, refusal: '',
+  seq: 0, pending: 0, timer: null, refusal: '', engine: null, primed: null, engineView: false, engineOnly: false,
 };
 
 // ---------------------------------------------------------------- utilities
@@ -657,15 +657,20 @@ function gaugeReader(s) {
 /** The share of its full height a plot is drawn at, so a short window still shows the row below the plots. */
 const fitScale = () => Math.min(1, Math.max(0.5, window.innerHeight / 1330));
 
+//: What the plots are built on before a window of data has been read, so their grids are drawn at once.
+const BLANK = { offset_m: null, gauge: { t: [], level: [] }, nowcast: { t: [], rh: [] },
+                lagged: { t: [], rh: [] }, arcs: { t: [], rh: [], accepted: [] } };
+
 const PANELS = {
   level: {
     height: 480,
     label: 'water level (m)',
     digits: 3,
     build() {
-      const s = state.series;
+      const s = state.series || BLANK;
       const tables = [], series = [];
-      if (s.gauge.t.length && s.offset_m !== null) {
+      // Before the data is read a gauge is taken to be there, as it is at most stations.
+      if (!state.series || (s.gauge.t.length && s.offset_m !== null)) {
         // The gauge keeps its own datum, so it is moved to the antenna's.
         tables.push([s.gauge.t, s.gauge.level.map(
           (v) => (v === null || v === undefined) ? v : v - s.offset_m)]);
@@ -691,8 +696,8 @@ const PANELS = {
     digits: 1,
     zero: true,
     build() {
-      const s = state.series;
-      if (!s.gauge.t.length || s.offset_m === null) {
+      const s = state.series || BLANK;
+      if (state.series && (!s.gauge.t.length || s.offset_m === null)) {
         return { empty: 'no gauge to compare with' };
       }
       const gauge = gaugeReader(s);
@@ -836,7 +841,7 @@ function clearSelections() {
 }
 
 function signature() {
-  return `${JSON.stringify(state.plots.folded)}|${state.series?.gauge.t.length ? 'g' : ''}`;
+  return `${JSON.stringify(state.plots.folded)}|${!state.series || state.series.gauge.t.length ? 'g' : ''}`;
 }
 
 function draw() {
@@ -925,7 +930,6 @@ function rebuild(now) {
   state.signature = now ?? signature();
   const host = $('charts');
   host.innerHTML = '';
-  if (!state.series) return;
   for (const key of ORDER) {
     const holder = document.createElement('div');
     holder.className = 'panel';
@@ -948,14 +952,19 @@ function rebuild(now) {
   // An earlier plot can make the page tall enough to need a scrollbar, which
   // narrows the room, so every plot is resized to its final width and their
   // time axes line up.
+  fitCharts();
+  updateStatus();
+  renderTiles();
+}
+
+/** Give every plot the width of the room it has now. */
+function fitCharts() {
   for (const entry of state.charts) {
     const width = entry.chart.root.parentElement.clientWidth;
     if (width && width !== entry.chart.width) {
       entry.chart.setSize({ width, height: entry.chart.height });
     }
   }
-  updateStatus();
-  renderTiles();
 }
 
 function refresh() {
@@ -1030,6 +1039,21 @@ function setFollow(on) {
   requestSeries();
 }
 
+//: localStorage key for the window each station was last widened to, so a page opened again starts at it.
+const WINDOW_KEY = 'gnssrefl-live-window';
+
+function rememberedWindows() {
+  try { return JSON.parse(localStorage.getItem(WINDOW_KEY) || '{}') || {}; } catch (error) { return {}; }
+}
+
+/** Start at the window the station was widened to last time, before its run says how far back it reaches. */
+function recallWindow() {
+  const width = Number(rememberedWindows()[state.station]);
+  if (!state.autoWindow || !WINDOWS.some(([seconds]) => seconds === width) || width <= state.windowSec) return;
+  state.windowSec = width;
+  paintWindow();
+}
+
 /** Widen a window the viewer has not chosen to 12 h, 24 h or 48 h once the run or the gauge reaches that far back. */
 function growWindow() {
   if (!state.autoWindow) return;
@@ -1038,6 +1062,9 @@ function growWindow() {
   const width = [172800, 86400, 43200].find((one) => reach >= one) || 21600;
   if (width <= state.windowSec) return;
   state.windowSec = width;
+  try {
+    localStorage.setItem(WINDOW_KEY, JSON.stringify({ ...rememberedWindows(), [state.station]: width }));
+  } catch (error) { /* not kept */ }
   paintWindow();
 }
 
@@ -1063,9 +1090,13 @@ function requestSeries() {
   fetchTimer = setTimeout(fetchSeries, 120);
 }
 
-async function fetchSeries() {
-  const run = state.run;
-  if (!run) { state.series = null; rebuild(); return; }
+/** Read the window on screen. ``early`` reads it before the first poll has named the station's run. */
+async function fetchSeries(early) {
+  if (!state.run && early !== true) {
+    if (state.series) { state.series = null; rebuild(); }
+    return;
+  }
+  const station = state.station;
   const seq = ++state.seq;
   const width = Math.max(400, ($('charts').clientWidth || 1200) - 100);
   const points = Math.min(20000, Math.round(width * 2.5));
@@ -1075,8 +1106,10 @@ async function fetchSeries() {
     const payload = await getJSON(
       `/api/live/${encodeURIComponent(state.station)}/window` +
       `?from=${from.toFixed(0)}&to=${to.toFixed(0)}&points=${points}`);
-    if (seq !== state.seq) return;
+    if (seq !== state.seq || station !== state.station) return;
     $('series-note').textContent = '';
+    // a station with no run has no series, and its plots stay as they are
+    if (!payload.series) return;
     state.series = payload.series;
     draw();
   } catch (error) {
@@ -1466,6 +1499,8 @@ function showStarting(waiting, idle) {
   $('starting').hidden = !waiting;
   $('charts').hidden = waiting;
   $('bottom').hidden = waiting;
+  // plots built while they were hidden had no room to measure
+  if (!waiting) fitCharts();
 }
 
 function renderBanner(payload) {
@@ -2107,7 +2142,10 @@ async function tick() {
   clearTimeout(state.timer);
   const station = state.station;
   try {
-    const payload = await getJSON(`/api/live/${encodeURIComponent(station)}`);
+    // The first window is read beside the first poll and not after it.
+    if (state.primed !== station && state.follow && !state.engineOnly) fetchSeries(true);
+    state.primed = station;
+    const [payload] = await Promise.all([getJSON(`/api/live/${encodeURIComponent(station)}`), state.engine]);
     // A poll that left before the station changed is dropped, and the newer poll keeps the timer.
     if (station !== state.station) return;
     setOffline(null);
@@ -2124,13 +2162,15 @@ async function tick() {
     renderFresnel(payload);
     refreshBandCard();
     const name = payload.run ? payload.run.name : null;
-    const changed = name !== state.run;
+    // a first run is not a change of run: the window read beside this poll is already its own
+    const changed = name !== state.run && state.run !== null;
+    const first = name !== state.run && !changed;
     state.run = name;
     if (payload.run) state.span = payload.run.span.slice();
     state.dataStart = payload.gauge ? payload.gauge.first : null;
     if (state.follow) followView();
     if (changed) { state.series = null; rebuild(); }
-    if (state.follow || changed) fetchSeries();
+    if (state.follow || changed || first) fetchSeries();
     else refresh();
   } catch (error) {
     if (station !== state.station) return;
@@ -2259,18 +2299,34 @@ async function start() {
     tick();
   });
 
-  // Only stations the caster streams are offered, since only they can run live.
-  const stations = await getJSON('/api/stations');
-  stations.stations = stations.stations.filter((one) => one.ntrip && one.ntrip.streaming);
+  // The station list, the streaming stations and the asked station's first poll are all read at once,
+  // and the plots are drawn empty meanwhile.
   const streaming = () => getJSON('/api/streaming').then((payload) => payload.stations).catch(() => []);
-  const first = await streaming();
+  const listing = Promise.all([getJSON('/api/stations'), streaming()]);
+  const asked = (new URLSearchParams(location.search).get('station') || '').toLowerCase();
+  state.station = asked;
+  state.now = Date.now() / 1000;
+  recallWindow();
+  followView();
+  if (!state.engineOnly) rebuild();
+  if (asked) tick();
+  // Only stations the caster streams are offered, since only they can run live.
+  const [stations, first] = await listing;
+  stations.stations = stations.stations.filter((one) => one.ntrip && one.ntrip.streaming);
   // A page opened without a station shows the first one streaming.
-  const asked = new URLSearchParams(location.search).get('station');
   const fallback = (stations.stations.find((s) => s.code === 'flnd') || stations.stations[0] || {code: ''}).code;
-  state.station = (asked || first[0] || fallback).toLowerCase();
+  let chosen = (asked || first[0] || fallback).toLowerCase();
+  if (!stations.stations.some((s) => s.code === chosen)) chosen = fallback;
   state.stations = stations.stations;
   const select = $('station');
-  if (!stations.stations.some((s) => s.code === state.station)) state.station = fallback;
+  if (chosen !== state.station) {
+    state.station = chosen;
+    state.run = null;
+    state.series = null;
+    recallWindow();
+    followView();
+    tick();
+  }
   const sorted = stations.stations.slice().sort((a, b) => a.code.localeCompare(b.code));
   const option = (s) => `<option value="${esc(s.code)}">${esc(s.code)} ${esc(s.name)}</option>`;
   let listed = null;
@@ -2303,10 +2359,19 @@ async function start() {
     history.replaceState(null, '', `/live?station=${encodeURIComponent(state.station)}`);
     state.run = null;
     state.series = null;
+    recallWindow();
+    if (state.follow) followView();
     if (!state.engineOnly) { resetFresnel(); rebuild(); }
     tick();
   });
-  tick();
+}
+
+//: localStorage key for whether the engine last seen drew everything itself, so its page opens without the plots.
+const ENGINE_ONLY_KEY = 'gnssrefl-live-engine-only';
+
+function showEngineOnly(only) {
+  state.engineOnly = only;
+  document.body.classList.toggle('engine-only', only);
 }
 
 /** Name the engine, take its bootstrap length as the default, and make room for its viewer if it has one. */
@@ -2316,8 +2381,12 @@ async function describeEngine() {
     $('engine').textContent = 'Engine: ' + engine.title + ' ' + engine.version;
     state.engineView = Boolean(engine.viewer);
     // An engine's own viewer is shown below the default viewer when its product has one, and alone otherwise.
-    state.engineOnly = state.engineView && !engine.default_viewer;
-    document.body.classList.toggle('engine-only', state.engineOnly);
+    const only = state.engineView && !engine.default_viewer;
+    const was = state.engineOnly;
+    showEngineOnly(only);
+    try { localStorage.setItem(ENGINE_ONLY_KEY, only ? '1' : ''); } catch (error) { /* not kept */ }
+    // the plots were left out for an engine that drew everything itself, and this one does not
+    if (was && !only) rebuild();
     const days = $('bootstrap-days');
     if (engine.bootstrap_days) {
       days.value = Math.min(Number(days.max), Math.max(Number(days.min), engine.bootstrap_days));
@@ -2325,5 +2394,8 @@ async function describeEngine() {
     }
   } catch (_) { /* the page still works without the engine's name */ }
 }
-describeEngine().then(start);
+try { showEngineOnly(localStorage.getItem(ENGINE_ONLY_KEY) === '1'); } catch (error) { /* plots are drawn */ }
+// The engine is asked for while the page starts, and a poll waits for the answer before it is drawn.
+state.engine = describeEngine();
+start();
 </script>
