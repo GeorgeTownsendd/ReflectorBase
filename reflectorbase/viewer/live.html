@@ -1172,8 +1172,8 @@ function growWindow() {
   if (!state.autoWindow) return;
   // a run is shown whole, however long it is, until a window is chosen
   if (REPLAY) {
-    const from = state.hideSettle && state.settle ? Math.max(state.span[0], state.settle[1]) : state.span[0];
-    state.windowSec = Math.max(3600, state.span[1] - from);
+    const [from, to] = replayView();
+    state.windowSec = to - from;
     return;
   }
   const starts = [state.span[0], state.dataStart].filter((one) => one > 0);
@@ -1187,8 +1187,21 @@ function growWindow() {
   paintWindow();
 }
 
+/** The time a run's plots span: all the days it was started on, so that the axis stands still while the run
+    fills it from the left. The bootstrap days are left out once the run is past them, if they are to be hidden;
+    until then they are all there is to see. */
+function replayView() {
+  const planned = state.planned || state.span;
+  const start = Math.min(planned[0], state.span[0] > 1 ? state.span[0] : planned[0]);
+  const end = Math.max(planned[1], state.span[1]);
+  const past = state.settle && Math.max(state.now, state.span[1]) > state.settle[1];
+  const from = state.hideSettle && past ? state.settle[1] : start;
+  return [from, Math.max(end, from + 3600)];
+}
+
 function followView() {
   growWindow();
+  if (REPLAY) { state.view = replayView(); return; }
   const end = latest();
   state.view = [end - state.windowSec, end];
 }
@@ -2350,6 +2363,7 @@ function renderReplayConfig(payload) {
   const day = (text) => Date.parse(text + 'T00:00:00Z') / 1000;
   const settle = config.bootstrap_days && config.output_from && (config.days || []).length
     ? [day(config.days[0]), day(config.output_from)] : null;
+  if ((config.days || []).length) state.planned = [day(config.days[0]), day(config.days[config.days.length - 1]) + 86400];
   // the note speaks of the grey, so it is there only while the bootstrap days are in view
   $('replay-note').hidden = !settle || Boolean(state.hideSettle);
   placeReplayNote();
@@ -2642,6 +2656,7 @@ async function start() {
     const named = REPLAY.match(/_(\d{4}-\d\d-\d\d)_(\d{4}-\d\d-\d\d)(?:_|$)/);
     if (named) {
       state.span = [Date.parse(named[1] + 'T00:00:00Z') / 1000, Date.parse(named[2] + 'T00:00:00Z') / 1000 + 86400];
+      state.planned = state.span.slice();
       state.now = state.span[1];
     } else state.now = Date.now() / 1000;
     followView();

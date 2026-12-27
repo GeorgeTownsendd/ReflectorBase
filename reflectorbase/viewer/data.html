@@ -130,6 +130,8 @@
   .cell.has { cursor: pointer; }
   .cell.has:hover, .cell.on { outline: 2px solid var(--ink); outline-offset: 1px; }
   .cell.out { visibility: hidden; }
+  /* the days of the run whose row is pointed at */
+  #calendar .cell.hl { outline: 2px solid var(--edge); outline-offset: 0; position: relative; z-index: 1; }
   .year.ghost > .label { color: var(--dim); font-weight: 500; }
   /* a day whose download failed */
   .cell.failed { background: var(--bad); }
@@ -702,6 +704,18 @@ async function startReplay() {
   finally { $('replay-start').disabled = false; }
 }
 
+/** A run's days as attributes of its row, by which pointing at the row marks them on the calendar. */
+const runDays = (run) => run.first ? ` data-first="${esc(run.first)}" data-last="${esc(run.last)}"` : '';
+
+/** Mark the days from one to another on the calendar, where they are; nothing is scrolled to. */
+function markRange(first, last) {
+  for (const cell of $('calendar').querySelectorAll('.cell.hl')) cell.classList.remove('hl');
+  if (!first) return;
+  for (const cell of $('calendar').querySelectorAll('.cell[data-date]')) {
+    if (cell.dataset.date >= first && cell.dataset.date <= last) cell.classList.add('hl');
+  }
+}
+
 /** A run's first and last day, and how many days that is. */
 function dateRange(run) {
   if (!run.first) return '';
@@ -733,7 +747,7 @@ function runState(run) {
 function renderReplays(runs) {
   $('replays').innerHTML = runs.length
     ? '<thead><tr><th>run</th><th>engine</th><th>date range</th><th>state</th></tr></thead>'
-      + runs.map((run) => `<tr><td class="mono">${runLink(run)}</td>`
+      + runs.map((run) => `<tr${runDays(run)}><td class="mono">${runLink(run)}</td>`
         + `<td>${esc(run.engine || '')}</td>`
         + `<td>${dateRange(run)}</td><td>${runState(run)}</td></tr>`).join('')
     : '<tr><td class="dim">no replays yet</td></tr>';
@@ -756,6 +770,13 @@ async function readReplays() {
 }
 
 function bindReplays() {
+  for (const host of [$('replays'), $('day-kinds')]) {
+    host.addEventListener('mouseover', (event) => {
+      const row = event.target.closest('tr[data-first]');
+      markRange(row ? row.dataset.first : null, row ? row.dataset.last : null);
+    });
+    host.addEventListener('mouseleave', () => markRange(null));
+  }
   $('replay-open').addEventListener('click', openReplay);
   $('replay-cancel').addEventListener('click', () => $('replay-dialog').close());
   $('replay-start').addEventListener('click', startReplay);
@@ -849,7 +870,7 @@ function runsCard(iso) {
   }
   return `<div class="kind" style="grid-column:1/-1"><h3>${swatch}Replays including this day</h3>`
     + '<table class="grid"><thead><tr><th>run</th><th>engine</th><th>date range</th><th>state</th></tr></thead>'
-    + covering.map((run) => `<tr><td class="mono">${runLink(run)}</td>`
+    + covering.map((run) => `<tr${runDays(run)}><td class="mono">${runLink(run)}</td>`
       + `<td>${esc(run.engine || 'not named')}</td><td>${dateRange(run)}</td>`
       + `<td>${run.finished ? 'finished ' + esc(when(run.finished).slice(0, 16)) : 'not finished'}</td></tr>`).join('')
     + '</table></div>';
