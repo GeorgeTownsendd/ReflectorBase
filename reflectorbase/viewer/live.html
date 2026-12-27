@@ -296,6 +296,8 @@
   #replay-bottom { display: grid; gap: 12px; padding: 10px 14px 4px; border-top: 1px solid var(--line);
                    grid-template-columns: minmax(min(480px, 55vw), 1.4fr) minmax(min(360px, 38vw), 520px); }
   #replay-bottom[hidden] { display: none; }
+  #replay-note { padding: 0 14px 10px; font-size: 12px; color: var(--dim); text-align: center; }
+  #replay-note[hidden] { display: none; }
   @media (max-width: 640px) { #replay-bottom { grid-template-columns: 1fr; } }
   #rleft, #rright { display: flex; flex-direction: column; min-width: 0; }
   #rleft > .card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -366,6 +368,7 @@
 <div id="notes" hidden></div>
 <div id="starting" hidden>starting engine... this will take a few minutes</div>
 <div id="charts"></div>
+<div id="replay-note" hidden>Bootstrap period (shaded grey) not scored</div>
 <div id="replay-bottom" hidden>
   <div id="rleft">
     <section class="card"><div class="body" id="replay-told"><div id="replay-stats"></div><div id="replay-config"></div></div></section>
@@ -2286,6 +2289,7 @@ function renderReplayConfig(payload) {
   if (!config) {
     host.innerHTML = '<h2>Configuration used</h2><span style="color:var(--dim)">this run kept no record of the station files it was made with</span>';
     $('rright').hidden = true;
+    $('replay-note').hidden = true;
     state.settle = null;
     return;
   }
@@ -2293,6 +2297,7 @@ function renderReplayConfig(payload) {
   const day = (text) => Date.parse(text + 'T00:00:00Z') / 1000;
   const settle = config.bootstrap_days && config.output_from && (config.days || []).length
     ? [day(config.days[0]), day(config.output_from)] : null;
+  $('replay-note').hidden = !settle;
   if (JSON.stringify(settle) !== JSON.stringify(state.settle)) {
     state.settle = settle;
     for (const entry of state.charts) entry.chart.redraw(false);
@@ -2383,7 +2388,7 @@ function renderReplayStats(payload) {
                     ['95% within, cm', 'p95_cm', 1], ['99% within, cm', 'p99_cm', 1], ['largest, cm', 'max_cm', 1],
                     ['over 25 cm, %', 'over_25cm_pct', 2], ['best lag, min', 'best_lag_min', 0]];
   const window = (stats.window_utc || []).map((one) => one.replace('T', ' ').replace(/:00Z$/, '').replace('Z', '')).join(' to ');
-  host.innerHTML = head(stats.bootstrap ? 'Bootstrap period (shaded grey) not scored' : '')
+  host.innerHTML = head('')
     + `<div style="color:var(--dim);margin-bottom:6px">against the tide gauge, ${esc(window)} UTC, each series less its own median error</div>`
     + `<table><thead><tr><th></th>${series.map(([name]) => `<th>${name}</th>`).join('')}</tr></thead>`
     + measures.map(([label, field, digits]) => `<tr><th>${label}</th>`
