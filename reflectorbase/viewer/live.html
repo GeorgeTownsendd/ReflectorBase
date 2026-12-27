@@ -2260,8 +2260,7 @@ function renderReplayConfig(payload) {
                 ['days', (config.days || []).length ? `${config.days[0]} to ${config.days[config.days.length - 1]}, ${config.days.length} of data` : null],
                 ...(invsnr ? [['elevation', two(invsnr.elvlims, '°')], ['azimuth', two(invsnr.azilims, '°')],
                               ['reflector height', two(invsnr.rhlims, ' m')],
-                              ['knot spacing', invsnr.knot_space === undefined ? null : `${invsnr.knot_space} h`],
-                              ['peak to noise', invsnr.pktnlim === undefined ? null : String(invsnr.pktnlim)]] : [])]
+                              ['knot spacing', invsnr.knot_space === undefined ? null : `${invsnr.knot_space} h`]] : [])]
     .filter(([, value]) => value);
   host.hidden = false;
   host.innerHTML = '<h2>Configuration used</h2>'

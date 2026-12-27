@@ -143,6 +143,8 @@
   /* a day of data taken for a replay keeps its colour and wears a ring */
   #calendar.choosing .cell.has.picked { box-shadow: 0 0 0 2px var(--ink); }
   .dot.live { background: var(--bad); animation-duration: 2s; }
+  table.given { width: 100%; margin-top: 6px; background: #f1f3f5; border: 1px solid var(--line); border-radius: 6px;
+                border-collapse: separate; padding: 6px 10px; }
   a.runlink { color: var(--edge); text-decoration: none; }
   a.runlink:hover { text-decoration: underline; }
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #1a7f37; margin-right: 6px;
@@ -631,21 +633,19 @@ const replaying = { timer: null, running: 0, engines: [], streaming: null };
 function configRows() {
   const config = state.data.configuration || {};
   const held = config.invsnr || config.gnssir;
-  if (!held) return [['config', '<span class="dim">no station file yet</span>']];
+  if (!held) return [['config file', '<span class="dim">no station file yet</span>']];
   const values = held.values || {};
   const pair = (list, unit) => list && list.length >= 2 ? pairs(list, unit) : null;
   const settings = config.invsnr ? [
     ['elevation', pair(values.elvlims, '°')], ['azimuth', pair(values.azilims, '°')],
     ['reflector height', pair(values.rhlims, ' m')],
     ['knot spacing', values.knot_space === undefined ? null : `${values.knot_space} h`],
-    ['peak to noise', values.pktnlim === undefined ? null : String(values.pktnlim)],
   ] : [
     ['elevation', values.e1 === undefined ? null : `${values.e1}° to ${values.e2}°`], ['azimuth', pair(values.azval2, '°')],
     ['reflector height', values.minH === undefined ? null : `${values.minH} m to ${values.maxH} m`],
-    ['peak to noise', values.PkNoise === undefined ? null : String(values.PkNoise)],
   ];
-  return [['config', `<span class="mono">${esc(held.file)}</span>`],
-          ...settings.filter(([, value]) => value !== null).map(([label, value]) => [label, esc(value)])];
+  return [...settings.filter(([, value]) => value !== null).map(([label, value]) => [label, esc(value)]),
+          ['config file', `<span class="mono">${esc(held.file)}</span>`]];
 }
 
 /** Say what is about to be run, offer the engines it can be run through, and wait for the word. */
@@ -656,8 +656,11 @@ function openReplay() {
         `<option value="${esc(one.name)}"${one.current ? ' selected' : ''}>${esc(one.title)} ${esc(one.version)}</option>`).join('')}</select>`
     : "this instance's";
   const rows = [['station', esc(state.station)], ['days', `${esc(days[0])} to ${esc(days[days.length - 1])}`],
-                ['data', `${days.length} day${days.length === 1 ? '' : 's'}`], ['engine', engines], ...configRows()];
-  $('replay-what').innerHTML = rows.map(([label, value]) => `<tr><th>${label}</th><td>${value}</td></tr>`).join('');
+                ['data', `${days.length} day${days.length === 1 ? '' : 's'}`], ['engine', engines]];
+  const line = ([label, value]) => `<tr><th>${label}</th><td>${value}</td></tr>`;
+  // what the engine will be given sits in a box of its own under the engine
+  $('replay-what').innerHTML = rows.map(line).join('')
+    + `<tr><td colspan="2"><table class="given">${configRows().map(line).join('')}</table></td></tr>`;
   $('replay-said').textContent = '';
   $('replay-dialog').showModal();
 }
