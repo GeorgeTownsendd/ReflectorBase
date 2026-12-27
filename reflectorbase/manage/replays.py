@@ -8,13 +8,18 @@ is never what a stream resumes from.
 
 from __future__ import annotations
 
+import json
 import threading
+import time
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .. import feed
-from . import bootstrap
+from .. import engines, feed
+from . import bootstrap, live
+
+#: The file a replay keeps of the station files it was started with.
+CONFIG_FILE = 'replay_config.json'
 
 
 class Replays:
@@ -26,9 +31,19 @@ class Replays:
         self.held: dict[str, bootstrap.Processing] = {}
         self.lock = threading.Lock()
 
-    def start(self, station: str, days: list[date]) -> dict[str, Any]:
-        """Start the engine over the days named that hold an SNR file, and say what was started."""
+    def start(self, station: str, days: list[date], engine: str | None = None) -> dict[str, Any]:
+        """Start an engine over the days named that hold an SNR file, and say what was started.
+
+        The engine is this instance's own unless another of the same product is named."""
         station = station.lower()
+        chosen = engines.current()
+        if engine and engine != chosen.name:
+            try:
+                chosen = engines.get(engine)
+            except (OSError, ValueError, KeyError):
+                raise ValueError(f'no engine named {engine!r} can be run here') from None
+            if chosen.product != engines.current().product:
+                raise ValueError(f'{chosen.name} estimates {chosen.product}, which is not what this instance\'s stations are for')
         held = sorted({day for day in days if feed.day_file(self.refl_code, station, day, False) is not None})
         if not held:
             raise ValueError('none of those days holds an SNR file')
@@ -39,11 +54,43 @@ class Replays:
             if (self.root / name).exists():
                 # the same days replayed again are a run of their own, named for when it was started
                 name += '_' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-            processing = bootstrap.Processing(self.root / name, station, self.refl_code)
+            processing = bootstrap.Processing(self.root / name, station, self.refl_code, chosen)
             processing.days = [(day.year, day.timetuple().tm_yday) for day in held]
             self.held[name] = processing
+        # The station files are read now, as the engine is about to read them, and kept in the run once it exists.
+        used = self.config(station, chosen, held)
         threading.Thread(target=processing.run, args=(list(processing.days),), daemon=True).start()
+        threading.Thread(target=self._keep_config, args=(processing.run_dir, used), daemon=True).start()
         return processing.status()
+
+    def config(self, station: str, engine: engines.Engine, days: list[date]) -> dict[str, Any]:
+        """The station's gnssrefl files as they stand: its invsnr input file and its station file."""
+        files: dict[str, Any] = {}
+        places = [*live.invsnr_config_places(self.refl_code, station)[:1],
+                  self.refl_code / 'input' / station / f'{station}.json']
+        found = next((one for one in live.invsnr_config_places(self.refl_code, station) if one.is_file()), None)
+        if found is not None:
+            places[0] = found
+        for path in places:
+            try:
+                files[str(path.relative_to(self.refl_code))] = json.loads(path.read_text())
+            except (OSError, ValueError):
+                continue
+        return {'station': station, 'engine': {'name': engine.name, 'title': engine.title, 'version': engine.version},
+                'started_utc': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+                'days': [day.isoformat() for day in days], 'files': files}
+
+    @staticmethod
+    def _keep_config(run_dir: Path, used: dict[str, Any]) -> None:
+        """Write what the replay was started with into its run directory, which the engine makes as it starts."""
+        for _ in range(240):
+            if run_dir.is_dir():
+                try:
+                    (run_dir / CONFIG_FILE).write_text(json.dumps(used, indent=1) + '\n')
+                except OSError:
+                    pass
+                return
+            time.sleep(0.5)
 
     def status(self, station: str) -> dict[str, dict[str, Any]]:
         """Each replay of a station started since the server did, by its run's name."""
@@ -51,6 +98,12 @@ class Replays:
         with self.lock:
             mine = {name: one for name, one in self.held.items() if one.station == station}
         return {name: one.status() for name, one in mine.items()}
+
+    def one(self, name: str) -> dict[str, Any] | None:
+        """How one replay stands, if this server started it."""
+        with self.lock:
+            processing = self.held.get(name)
+        return None if processing is None else processing.status()
 
     def cancel(self, name: str) -> dict[str, Any]:
         with self.lock:

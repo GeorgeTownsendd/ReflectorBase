@@ -288,6 +288,24 @@
   body.engine-only #charts, body.engine-only #bottom, body.engine-only #bandcard,
   body.engine-only #series-note, body.engine-only #live { display: none; }
   body.offline #engine-view { opacity: .35; }
+  /* a replay is one run looked at: nothing of it is started, stopped or chosen here, and only its plots are drawn */
+  body.replay #station, body.replay #bootstrap-controls, body.replay #start, body.replay #stop,
+  body.replay #bootstrap-progress, body.replay #bottom, body.replay #live { display: none !important; }
+  #replay-config { margin: 6px 14px 14px; border: 1px solid var(--line); border-radius: 6px; padding: 9px 12px; font-size: 12px; }
+  #replay-config[hidden] { display: none; }
+  #replay-config h2 { margin: 0 0 6px; font-size: 12px; font-weight: 650; }
+  #replay-config table { border-collapse: collapse; }
+  #replay-config th { text-align: left; font-weight: 500; color: var(--dim); padding: 1px 14px 1px 0; vertical-align: top; }
+  #replay-config td { padding: 1px 0; }
+  #replay-config .mono, #replay-config pre { font: 11px/1.5 ui-monospace, Menlo, monospace; }
+  #replay-config pre { margin: 6px 0 0; padding: 8px; background: var(--panel); border: 1px solid var(--line);
+                       border-radius: 5px; max-height: 320px; overflow: auto; }
+  #replay-config summary { cursor: pointer; color: var(--dim); margin-top: 6px; }
+  #replay-tag { font-size: 12px; }
+  #replay-tag b { font-weight: 650; }
+  #replay-tag .rdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #1a7f37;
+                      margin-right: 5px; animation: rpulse 1s ease-in-out infinite alternate; }
+  @keyframes rpulse { from { opacity: .35; } to { opacity: 1; } }
 </style>
 
 <header>
@@ -298,6 +316,7 @@
     <a href="/data">Data</a>
   </nav>
   <select id="station"></select>
+  <span id="replay-tag" hidden></span>
   <span id="bootstrap-controls" hidden>
     <span>bootstrap</span>
     <button id="bootstrap-low" title="30-second GA archive; about 60 files">low rate</button>
@@ -328,6 +347,7 @@
 <div id="notes" hidden></div>
 <div id="starting" hidden>starting engine... this will take a few minutes</div>
 <div id="charts"></div>
+<div id="replay-config" hidden></div>
 <div id="bottom">
   <div id="bleft">
     <section class="card">
@@ -368,6 +388,12 @@ const $ = (id) => document.getElementById(id);
 const COLOR = { gauge: '#000000', edge: '#1f6feb', lagged: '#1a7f37', dim: '#6b7280' };
 const SYNC = uPlot.sync('live');
 const TICK_MS = 3000;
+
+//: The run this page shows in place of a live station, when its address names one.
+const REPLAY = new URLSearchParams(location.search).get('run');
+/** Where a station's health and series are read: the station's own, or the run's when the page shows a run. */
+const sourceOf = (station) => REPLAY ? `/api/replay/${encodeURIComponent(REPLAY)}`
+                                     : `/api/live/${encodeURIComponent(station)}`;
 
 const state = {
   offline: null,
@@ -1058,6 +1084,8 @@ function recallWindow() {
 /** Widen a window the viewer has not chosen to 12 h, 24 h or 48 h once the run or the gauge reaches that far back. */
 function growWindow() {
   if (!state.autoWindow) return;
+  // a run is shown whole, however long it is, until a window is chosen
+  if (REPLAY) { state.windowSec = Math.max(3600, state.span[1] - state.span[0]); paintWindow(); return; }
   const starts = [state.span[0], state.dataStart].filter((one) => one > 0);
   const reach = latest() - Math.min(...starts);
   const width = [172800, 86400, 43200].find((one) => reach >= one) || 21600;
@@ -1102,12 +1130,19 @@ async function fetchSeries(early) {
   const width = Math.max(400, ($('charts').clientWidth || 1200) - 100);
   const points = Math.min(20000, Math.round(width * 2.5));
   const [from, to] = state.view;
+  // a run's first window is asked for whole, before its first poll has said how long it is
+  const whole = REPLAY && early === true;
   state.pending += 1;
   try {
     const payload = await getJSON(
-      `/api/live/${encodeURIComponent(state.station)}/window` +
-      `?from=${from.toFixed(0)}&to=${to.toFixed(0)}&points=${points}`);
+      `${sourceOf(state.station)}/window` +
+      (whole ? `?points=${points}` : `?from=${from.toFixed(0)}&to=${to.toFixed(0)}&points=${points}`));
     if (seq !== state.seq || station !== state.station) return;
+    if (whole && payload.series && state.follow) {
+      state.span = payload.series.window.slice();
+      state.now = state.span[1];
+      followView();
+    }
     $('series-note').textContent = '';
     // a station with no run has no series, and its plots stay as they are
     if (!payload.series) return;
@@ -1896,6 +1931,8 @@ function renderFresnel(health) {
   if (!payload) return;
   showStarting(startingUp(payload), untouched(health));
   if (startingUp(payload)) return;
+  // a run's tracks and zones are of the sky as it was, which is not drawn yet; its tiles are
+  if (REPLAY) { renderTiles(); return; }
   try {
     renderTiles();
     renderBanner(payload);
@@ -2146,7 +2183,7 @@ async function tick() {
     // The first window is read beside the first poll and not after it.
     if (state.primed !== station && state.follow && !state.engineOnly) fetchSeries(true);
     state.primed = station;
-    const [payload] = await Promise.all([getJSON(`/api/live/${encodeURIComponent(station)}`), state.engine]);
+    const [payload] = await Promise.all([getJSON(sourceOf(station)), state.engine]);
     // A poll that left before the station changed is dropped, and the newer poll keeps the timer.
     if (station !== state.station) return;
     setOffline(null);
@@ -2154,6 +2191,7 @@ async function tick() {
     state.now = payload.now;
     syncClock(payload.now);
     renderHealth(payload);
+    if (REPLAY) { renderReplay(payload); renderReplayConfig(payload); }
     if (state.engineView) showEngineView();
     if (state.engineOnly) {
       // The engine's own viewer draws everything below the header and reads the run directory itself.
@@ -2173,6 +2211,11 @@ async function tick() {
     if (changed) { state.series = null; rebuild(); }
     if (state.follow || changed || first) fetchSeries();
     else refresh();
+    // a finished run is read once more for its gauge and then left standing
+    if (settled(payload)) {
+      if (state.settled) return;
+      state.settled = true;
+    }
   } catch (error) {
     if (station !== state.station) return;
     setOffline(`not reading the server: ${String(error.message || error)}. `
@@ -2180,6 +2223,56 @@ async function tick() {
   }
   state.timer = setTimeout(tick, TICK_MS);
 }
+
+/** Say which run is on show and how far it has got. */
+function renderReplay(payload) {
+  const replay = payload.replay || {};
+  const tag = $('replay-tag');
+  tag.hidden = false;
+  const far = replay.total ? ` · ${replay.processed} of ${replay.total} days` : '';
+  tag.innerHTML = `<b>Replay</b> ${esc(replay.name || REPLAY)} · `
+    + (replay.running ? `<span class="rdot"></span>running${far}`
+       : replay.state === 'failed' ? `<span style="color:var(--bad)">failed: ${esc(replay.message)}</span>`
+       : replay.finished ? 'finished' : 'stopped');
+  document.title = `Replay - ${replay.name || REPLAY}`;
+}
+
+/** The station files the run was started with, as it kept them: the few settings that shape an estimate, then each file whole. */
+function renderReplayConfig(payload) {
+  const host = $('replay-config');
+  const config = payload.config;
+  const run = (payload.run || {}).name || REPLAY;
+  if (!config) {
+    host.hidden = false;
+    host.innerHTML = '<h2>Configuration</h2><span style="color:var(--dim)">this run kept no record of the station files it was made with</span>';
+    return;
+  }
+  if (host.dataset.run === run && host.dataset.files === String(Object.keys(config.files || {}).length)) return;
+  host.dataset.run = run;
+  host.dataset.files = String(Object.keys(config.files || {}).length);
+  const files = Object.entries(config.files || {});
+  const [, invsnr] = files.find(([name]) => name.endsWith('.inv.json')) || [];
+  const two = (list, unit) => list && list.length >= 2
+    ? list.reduce((out, one, i) => i % 2 ? out : [...out, `${one}${unit} to ${list[i + 1]}${unit}`], []).join(', ') : null;
+  const engine = config.engine || {};
+  const rows = [['engine', `${engine.title || engine.name || ''} ${engine.version || ''}`.trim()],
+                ['started', (config.started_utc || '').replace('T', ' ').replace('Z', ' UTC')],
+                ['days', (config.days || []).length ? `${config.days[0]} to ${config.days[config.days.length - 1]}, ${config.days.length} of data` : null],
+                ...(invsnr ? [['elevation', two(invsnr.elvlims, '°')], ['azimuth', two(invsnr.azilims, '°')],
+                              ['reflector height', two(invsnr.rhlims, ' m')],
+                              ['knot spacing', invsnr.knot_space === undefined ? null : `${invsnr.knot_space} h`],
+                              ['peak to noise', invsnr.pktnlim === undefined ? null : String(invsnr.pktnlim)]] : [])]
+    .filter(([, value]) => value);
+  host.hidden = false;
+  host.innerHTML = '<h2>Configuration used</h2>'
+    + `<table>${rows.map(([label, value]) => `<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>`).join('')}</table>`
+    + files.map(([name, values]) => `<details><summary><span class="mono">${esc(name)}</span></summary>`
+      + `<pre>${esc(JSON.stringify(values, null, 1))}</pre></details>`).join('');
+}
+
+/** A run that is done and has its gauge changes no more, so it need not be read again. */
+const settled = (payload) => REPLAY && payload.replay && !payload.replay.running
+  && !['searching'].includes((payload.gauge || {}).state);
 
 // -------------------------------------------------------------------- an engine's own viewer
 
@@ -2304,6 +2397,22 @@ async function start() {
   // and the plots are drawn empty meanwhile.
   const streaming = () => getJSON('/api/streaming').then((payload) => payload.stations).catch(() => []);
   const listing = Promise.all([getJSON('/api/stations'), streaming()]);
+  if (REPLAY) {
+    // a run needs no station chosen: it is read at once, and the list only says whose station it is
+    document.body.classList.add('replay');
+    state.station = REPLAY;
+    // a run made from a range of days is named for them, so its plots open on those days before anything is read
+    const named = REPLAY.match(/_(\d{4}-\d\d-\d\d)_(\d{4}-\d\d-\d\d)(?:_|$)/);
+    if (named) {
+      state.span = [Date.parse(named[1] + 'T00:00:00Z') / 1000, Date.parse(named[2] + 'T00:00:00Z') / 1000 + 86400];
+      state.now = state.span[1];
+    } else state.now = Date.now() / 1000;
+    followView();
+    rebuild();
+    tick();
+    getJSON('/api/stations').then((stations) => { state.stations = stations.stations; }).catch(() => {});
+    return;
+  }
   const asked = (new URLSearchParams(location.search).get('station') || '').toLowerCase();
   state.station = asked;
   state.now = Date.now() / 1000;

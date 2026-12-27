@@ -71,7 +71,32 @@ def _product(manifest: dict[str, object], folder: Path) -> str:
 @lru_cache(maxsize=None)
 def current() -> Engine:
     """The engine named by ``REFLECTORBASE_ENGINE``, or the demo engine."""
-    name = os.environ.get('REFLECTORBASE_ENGINE') or DEFAULT
+    return get(os.environ.get('REFLECTORBASE_ENGINE') or DEFAULT)
+
+
+def available(product: str | None = None) -> list[Engine]:
+    """Every engine that can be run here, the working folder's first and then the packaged ones; those of one
+    product when it is named. A folder whose manifest cannot be read is left out."""
+    try:
+        local = sorted(folder.name for folder in (workspace.root() / 'engines').iterdir()
+                       if (folder / 'engine.json').is_file())
+    except OSError:
+        local = []
+    found = []
+    for name in dict.fromkeys([*local, *PACKAGED]):
+        try:
+            engine = get(name)
+        except (OSError, ValueError, KeyError):
+            continue
+        if product is None or engine.product == product:
+            found.append(engine)
+    return found
+
+
+def get(name: str) -> Engine:
+    """The engine of that name: its folder under the working folder's ``engines/``, or the packaged one."""
+    if not name or Path(name).name != name or name.startswith('.'):
+        raise KeyError(name)
     folder = workspace.root() / 'engines' / name
     if name in PACKAGED and not folder.is_dir():
         folder = PACKAGED[name]

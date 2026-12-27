@@ -36,7 +36,9 @@ def refuse_existing(run_dir: Path) -> None:
 class Processing:
     """The engine's replay of the days a download fetched, with progress read from its daily checkpoints."""
 
-    def __init__(self, run_dir: Path, station: str, refl_code: Path):
+    def __init__(self, run_dir: Path, station: str, refl_code: Path, engine: engines.Engine | None = None):
+        #: The engine replayed through: this instance's own unless another is named.
+        self.engine = engine or engines.current()
         self.run_dir = Path(run_dir)
         self.station = station.lower()
         self.refl_code = Path(refl_code)
@@ -51,7 +53,7 @@ class Processing:
     # -- the run -----------------------------------------------------------
 
     def command(self) -> list[str]:
-        return [*engines.current().run_command(), self.station, '--output-dir', str(self.run_dir)]
+        return [*self.engine.run_command(), self.station, '--output-dir', str(self.run_dir)]
 
     def _cursor(self) -> float:
         """How far the run has got, from its checkpoint, or the beginning when it has none."""
@@ -89,7 +91,7 @@ class Processing:
             self.state = 'running'
         try:
             process = subprocess.Popen(
-                self.command(), env=engines.current().environment(live.environment(self.refl_code)),
+                self.command(), env=self.engine.environment(live.environment(self.refl_code)),
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
         except OSError as error:
@@ -134,6 +136,7 @@ class Processing:
             return {
                 'state': self.state,
                 'run': self.run_dir.name,
+                'engine': f'{self.engine.name} {self.engine.version}'.strip(),
                 'run_dir': str(self.run_dir),
                 'total': len(self.days),
                 'processed': self.processed(),

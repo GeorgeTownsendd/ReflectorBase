@@ -24,6 +24,7 @@ from .. import engines, inventory, products, workspace
 from datetime import date, datetime, timezone
 
 from ..manage import download, masks, replays, services
+from . import replayview
 
 HERE = Path(__file__).resolve().parent
 #: What a file of an engine's own viewer is served as, by its suffix; no other file is served.
@@ -73,6 +74,9 @@ class Application:
         #: Replays run into a folder of their own, apart from the runs of the live stations.
         self.replays_root = workspace.root() / 'data' / 'replays'
         self.replays = replays.Replays(self.refl_code, self.replays_root)
+        #: Any run, of a replay or of a live station, opened in the viewer by its name.
+        self.views = replayview.Views(self.refl_code, [self.replays_root, self.runs_root], stations,
+                                      workspace.root() / 'data' / 'tide_gauges' / 'live')
         #: The newest discovery of a mask for each station, running or done.
         self.discoveries: dict[str, masks.Discovery] = {}
 
@@ -93,7 +97,7 @@ class Application:
         # a replay only just started has written nothing yet, and is listed all the same
         for name, told in started.items():
             if name not in listed and told['state'] in ('waiting', 'running', 'failed'):
-                found.append({'name': name, 'kind': 'replay', 'engine': engines.current().name, 'first': None, 'last': None,
+                found.append({'name': name, 'kind': 'replay', 'engine': told.get('engine', ''), 'first': None, 'last': None,
                               'finished': None, 'modified': None, 'running': told['state'] != 'failed',
                               'state': told['state'], 'processed': told['processed'], 'total': told['total'],
                               'message': told['message']})
@@ -141,6 +145,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_file(HERE / 'vendor' / name, VENDOR[name])
             if route == '/api/engine':
                 return self.send_json(engines.current().describe())
+            if route == '/api/engines':
+                # the engines a replay can be run through: those of this instance's product
+                mine = engines.current()
+                return self.send_json({'engines': [
+                    {**one.describe(), 'current': one.name == mine.name} for one in engines.available(mine.product)]})
             if route.startswith('/engine/'):
                 return self.engine_file(route[len('/engine/'):])
             if route == '/api/stations':
@@ -149,6 +158,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(self.application.live.streaming())
             if route.startswith('/api/live/'):
                 return self.live_route(route[len('/api/live/'):], query)
+            if route.startswith('/api/replay/'):
+                return self.replay_route(route[len('/api/replay/'):], query)
             self.send_error(404, 'no such route')
         except KeyError as error:
             self.send_error(404, f'not found: {error}')
@@ -263,6 +274,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(text.encode('utf-8'), 'text/plain; charset=utf-8')
         self.send_error(404, 'no such route')
 
+    def replay_route(self, tail: str, query: dict[str, list[str]]) -> None:
+        """One run as the live page reads a station: its health, or a window of its series."""
+        name, _, action = tail.partition('/')
+        application = self.application
+        if action == '':
+            return self.send_json(application.views.snapshot(name, application.replays.one(name)))
+        if action == 'window':
+            start, stop, points = self.window(query)
+            return self.send_json(application.views.window(name, start, stop, points))
+        self.send_error(404, 'no such route')
+
     def data_action(self, tail: str, body: dict[str, Any]) -> None:
         """Write a station's mask, or ask gnssrefl what mask its SNR days suggest."""
         station, _, action = tail.partition('/')
@@ -282,7 +304,7 @@ class Handler(BaseHTTPRequestHandler):
                 days = [date.fromisoformat(str(one)) for one in body.get('days') or []]
             except ValueError:
                 raise ValueError('days are written as 2026-12-31') from None
-            return self.send_json(application.replays.start(station, days))
+            return self.send_json(application.replays.start(station, days, str(body.get('engine') or '') or None))
         if action == 'automask':
             try:
                 start, stop = date.fromisoformat(str(body.get('start'))), date.fromisoformat(str(body.get('stop')))

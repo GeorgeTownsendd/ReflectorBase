@@ -142,6 +142,9 @@
   #calendar.choosing .cell.picked, #calendar.choosing .cell.preview { opacity: 1; }
   /* a day of data taken for a replay keeps its colour and wears a ring */
   #calendar.choosing .cell.has.picked { box-shadow: 0 0 0 2px var(--ink); }
+  .dot.live { background: var(--bad); animation-duration: 2s; }
+  a.runlink { color: var(--edge); text-decoration: none; }
+  a.runlink:hover { text-decoration: underline; }
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #1a7f37; margin-right: 6px;
          animation: working 1s ease-in-out infinite alternate; }
   /* a day as its download goes: being fetched, made, or not at the archive */
@@ -622,13 +625,38 @@ async function startFetch(rate) {
 
 // ------------------------------------------------------------ replays
 
-const replaying = { timer: null, running: 0, engine: '' };
+const replaying = { timer: null, running: 0, engines: [], streaming: null };
 
-/** Say what is about to be run, and wait for the word. */
+/** The station file an engine is given and the few settings in it that shape an estimate. */
+function configRows() {
+  const config = state.data.configuration || {};
+  const held = config.invsnr || config.gnssir;
+  if (!held) return [['config', '<span class="dim">no station file yet</span>']];
+  const values = held.values || {};
+  const pair = (list, unit) => list && list.length >= 2 ? pairs(list, unit) : null;
+  const settings = config.invsnr ? [
+    ['elevation', pair(values.elvlims, '°')], ['azimuth', pair(values.azilims, '°')],
+    ['reflector height', pair(values.rhlims, ' m')],
+    ['knot spacing', values.knot_space === undefined ? null : `${values.knot_space} h`],
+    ['peak to noise', values.pktnlim === undefined ? null : String(values.pktnlim)],
+  ] : [
+    ['elevation', values.e1 === undefined ? null : `${values.e1}° to ${values.e2}°`], ['azimuth', pair(values.azval2, '°')],
+    ['reflector height', values.minH === undefined ? null : `${values.minH} m to ${values.maxH} m`],
+    ['peak to noise', values.PkNoise === undefined ? null : String(values.PkNoise)],
+  ];
+  return [['config', `<span class="mono">${esc(held.file)}</span>`],
+          ...settings.filter(([, value]) => value !== null).map(([label, value]) => [label, esc(value)])];
+}
+
+/** Say what is about to be run, offer the engines it can be run through, and wait for the word. */
 function openReplay() {
   const days = [...fetching.picked].sort();
+  const engines = replaying.engines.length
+    ? `<select id="replay-engine">${replaying.engines.map((one) =>
+        `<option value="${esc(one.name)}"${one.current ? ' selected' : ''}>${esc(one.title)} ${esc(one.version)}</option>`).join('')}</select>`
+    : "this instance's";
   const rows = [['station', esc(state.station)], ['days', `${esc(days[0])} to ${esc(days[days.length - 1])}`],
-                ['data', `${days.length} day${days.length === 1 ? '' : 's'}`], ['engine', esc(replaying.engine || 'this instance\'s')]];
+                ['data', `${days.length} day${days.length === 1 ? '' : 's'}`], ['engine', engines], ...configRows()];
   $('replay-what').innerHTML = rows.map(([label, value]) => `<tr><th>${label}</th><td>${value}</td></tr>`).join('');
   $('replay-said').textContent = '';
   $('replay-dialog').showModal();
@@ -636,11 +664,12 @@ function openReplay() {
 
 async function startReplay() {
   const station = state.station;
+  const engine = $('replay-engine') ? $('replay-engine').value : null;
   $('replay-start').disabled = true;
   try {
     const response = await fetch(`/api/data/${encodeURIComponent(station)}/replay`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ days: [...fetching.picked].sort() }) });
+      body: JSON.stringify({ days: [...fetching.picked].sort(), engine }) });
     const text = await response.text();
     if (!response.ok) throw new Error(text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() || String(response.status));
     $('replay-dialog').close();
@@ -650,12 +679,21 @@ async function startReplay() {
   finally { $('replay-start').disabled = false; }
 }
 
+/** A run's name as a link: the run being streamed opens the station's live page, and any other opens as a replay. */
+function runLink(run) {
+  const live = replaying.streaming === run.name || run.state === 'streaming';
+  const href = live ? `/live?station=${encodeURIComponent(state.station)}` : `/live?run=${encodeURIComponent(run.name)}`;
+  return `<a class="runlink" href="${href}">${esc(run.name)}</a>`;
+}
+
 /** The state of a run in a few words, with a live dot while it runs. */
 function runState(run) {
   if (run.running) {
     const far = run.total ? ` · ${run.processed} of ${run.total} days` : '';
     const stop = run.kind === 'replay' ? ` <button data-stop="${esc(run.name)}">Stop</button>` : '';
-    return `<span class="dot"></span>${run.state === 'streaming' ? 'streaming' : 'running'}${far}${stop}`;
+    // the run being streamed is live, said as the live page says it
+    if (run.state === 'streaming') return '<span class="dot live"></span>live';
+    return `<span class="dot"></span>running${far}${stop}`;
   }
   if (run.state === 'failed') return `<span style="color:var(--bad)">failed: ${esc(run.message)}</span>`;
   if (run.state === 'cancelled') return 'stopped';
@@ -665,7 +703,8 @@ function runState(run) {
 function renderReplays(runs) {
   $('replays').innerHTML = runs.length
     ? '<thead><tr><th>run</th><th>engine</th><th>covers</th><th>state</th></tr></thead>'
-      + runs.map((run) => `<tr><td class="mono">${esc(run.name)}</td><td>${esc(run.engine || '')}</td>`
+      + runs.map((run) => `<tr><td class="mono">${runLink(run)}</td>`
+        + `<td>${esc(run.engine || '')}</td>`
         + `<td>${run.first ? `${esc(run.first)} to ${esc(run.last)}` : ''}</td><td>${runState(run)}</td></tr>`).join('')
     : '<tr><td class="dim">no replays yet</td></tr>';
 }
@@ -678,6 +717,7 @@ async function readReplays() {
   try { told = await getJSON(`/api/data/${encodeURIComponent(station)}/replays`); }
   catch (error) { return; }
   if (station !== state.station) return;
+  replaying.streaming = (told.runs.find((run) => run.state === 'streaming') || {}).name || null;
   renderReplays(told.runs);
   const running = told.runs.filter((run) => run.running && run.kind === 'replay').length;
   if (running < replaying.running) load(station, state.day);
@@ -697,7 +737,7 @@ function bindReplays() {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cancel: button.dataset.stop }) });
     readReplays();
   });
-  getJSON('/api/engine').then((engine) => { replaying.engine = `${engine.title} ${engine.version}`; }).catch(() => {});
+  getJSON('/api/engines').then((told) => { replaying.engines = told.engines; }).catch(() => {});
 }
 
 function bindFetch() {
@@ -775,11 +815,11 @@ function runsCard(iso) {
   const covering = runsOn(iso);
   const swatch = '<span class="cell run" style="background:#fff"></span>';
   if (!covering.length) {
-    return `<div class="kind absent" style="grid-column:1/-1"><h3>${swatch}Estimates</h3>no data</div>`;
+    return `<div class="kind absent" style="grid-column:1/-1"><h3>${swatch}Replays including this day</h3>no data</div>`;
   }
-  return `<div class="kind" style="grid-column:1/-1"><h3>${swatch}Estimates</h3>`
+  return `<div class="kind" style="grid-column:1/-1"><h3>${swatch}Replays including this day</h3>`
     + '<table class="grid"><thead><tr><th>run</th><th>kind</th><th>engine</th><th>covers</th><th>state</th></tr></thead>'
-    + covering.map((run) => `<tr><td class="mono">${esc(run.name)}</td><td>${esc(run.kind)}</td>`
+    + covering.map((run) => `<tr><td class="mono">${runLink(run)}</td><td>${esc(run.kind)}</td>`
       + `<td>${esc(run.engine || 'not named')}</td><td>${esc(run.first)} to ${esc(run.last)}</td>`
       + `<td>${run.finished ? 'finished ' + esc(when(run.finished).slice(0, 16)) : 'not finished'}</td></tr>`).join('')
     + '</table></div>';
