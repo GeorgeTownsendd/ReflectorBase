@@ -135,6 +135,10 @@
   #calendar.choosing .cell.has, #calendar.choosing .cell.ahead { opacity: .3; cursor: default; }
   #calendar.choosing .cell:not(.has):not(.ahead) { cursor: pointer; }
   #calendar .cell.picked { background: var(--ink); }
+  /* a day as its download goes: being fetched, made, or not at the archive */
+  #calendar .cell.working { background: var(--coarse); animation: working 1s ease-in-out infinite alternate; }
+  @keyframes working { from { opacity: .35; } to { opacity: 1; } }
+  #calendar .cell.made { background: var(--archive); }
   /* what a shift-press here would take */
   #calendar .cell.preview:not(.picked) { background: #8b93a1; }
   #fetch-choose, #fetch-running { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -513,6 +517,18 @@ function chooseDay(event) {
   paintPreview();
 }
 
+/** Paint each day of a download as it stands: waiting as it was, then being fetched, then made or not found. */
+function paintJob(job) {
+  for (const day of job.days || []) {
+    const iso = new Date(Date.UTC(day.year, 0, day.doy)).toISOString().slice(0, 10);
+    const cell = $('calendar').querySelector(`.cell[data-date="${iso}"]`);
+    if (!cell || cell.classList.contains('has')) continue;
+    cell.classList.toggle('working', day.state === 'fetching');
+    cell.classList.toggle('made', day.state === 'made' || day.state === 'present');
+    cell.classList.toggle('hatch', day.state === 'missing');
+  }
+}
+
 /** Show a download's progress and follow it; when it ends the calendar is read again. */
 function followFetch(job) {
   clearTimeout(fetching.timer);
@@ -521,6 +537,7 @@ function followFetch(job) {
   $('fetch-idle').hidden = running || fetching.choosing;
   if (!running) return false;
   const missing = (job.counts || {}).missing || 0;
+  paintJob(job);
   $('fetch-bar').max = job.total || 1;
   $('fetch-bar').value = job.settled || 0;
   $('fetch-said').textContent = `${job.settled} of ${job.total} days` + (missing ? `, ${missing} not found` : '');
