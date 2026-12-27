@@ -404,7 +404,7 @@ class Job:
     def __init__(self, station: str, igs: str, start: date, stop: date, refl_code: Path,
                  processing: bootstrap.Processing | None = None, stream_after: bool = False,
                  rate: str = 'low', overwrite: bool = False, archive: str = ARCHIVE,
-                 newest: Callable[[], date] | None = None):
+                 newest: Callable[[], date] | None = None, days: list[date] | None = None):
         self.station = station.lower()
         self.igs = igs
         self.start = start
@@ -418,8 +418,12 @@ class Job:
         self.overwrite = bool(overwrite)
         self.archive = archive
         self.newest = newest
+        # every day of the range, or only the days named, which need not follow one another
+        if days is not None and len(days) > MAX_DAYS:
+            raise ValueError(f'{len(days)} days is more than the {MAX_DAYS} a job may cover')
         self.days = [{'year': year, 'doy': doy, 'state': 'waiting'}
-                     for year, doy in day_range(start, stop)]
+                     for year, doy in (day_range(start, stop) if days is None else
+                                       [(one.year, one.timetuple().tm_yday) for one in sorted(set(days))])]
         self.phase = 'downloading'
         self.state = 'running'
         self.message = ''
@@ -615,14 +619,14 @@ class Downloads:
     def start(self, station: str, igs: str, start: date, stop: date,
               processing: bootstrap.Processing | None = None, stream_after: bool = False,
               rate: str = 'low', overwrite: bool = False,
-              newest: Callable[[], date] | None = None) -> Job:
+              newest: Callable[[], date] | None = None, days: list[date] | None = None) -> Job:
         with self.lock:
             station = station.lower()
             held = self.jobs.get(station)
             if held is not None and held.state == 'running':
                 raise RuntimeError(f'{station} is already {held.phase}')
             job = Job(station, igs, start, stop, self.refl_code, processing,
-                      stream_after, rate, overwrite, newest=newest)
+                      stream_after, rate, overwrite, newest=newest, days=days)
             self.jobs[station] = job
         threading.Thread(target=job.run, daemon=True).start()
         return job

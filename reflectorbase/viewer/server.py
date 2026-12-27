@@ -21,7 +21,7 @@ except ImportError:
     fcntl = None
 
 from .. import engines, inventory, products, workspace
-from datetime import date
+from datetime import date, datetime, timezone
 
 from ..manage import download, masks, services
 
@@ -61,6 +61,8 @@ class Application:
         self.live = services.LiveService(workspace.root(), stations, engine.product)
         self.names = {code: item.get('name', '') for code, item in stations.items()}
         self.positions = {code: (item.get('lat'), item.get('lon')) for code, item in stations.items()}
+        #: Each station's name at the archive, without which no day of it can be fetched.
+        self.igs = {code: item.get('igs') or '' for code, item in stations.items()}
         #: Each station's page at PSMSL, for those PSMSL lists.
         self.psmsl = {code: PSMSL_SITE.format(id=item['psmsl_id'])
                       for code, item in stations.items() if item.get('psmsl_id')}
@@ -76,7 +78,8 @@ class Application:
         held = inventory.stations(self.refl_code)
         codes = sorted(set(held) | set(self.names))
         return {'stations': [{'code': code, 'name': self.names.get(code, ''), 'days': held.get(code, 0),
-                              'listed': code in self.names, 'psmsl': self.psmsl.get(code)} for code in codes]}
+                              'listed': code in self.names, 'psmsl': self.psmsl.get(code),
+                              'fetchable': bool(self.igs.get(code))} for code in codes]}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -208,6 +211,8 @@ class Handler(BaseHTTPRequestHandler):
                 latitude, longitude = application.positions[told['station']]
                 told['position'] = {'lat': latitude, 'lon': longitude, 'from': 'station list'}
             return self.send_json(told)
+        if action == 'download':
+            return self.send_json(application.live.downloads.status(station.lower()))
         if action == 'automask':
             held = application.discoveries.get(station.lower())
             if held is None:
@@ -235,6 +240,8 @@ class Handler(BaseHTTPRequestHandler):
         if action == 'mask':
             latitude, longitude = application.positions.get(station, (None, None))
             return self.send_json({'invsnr': masks.write(application.refl_code, station, body, latitude, longitude)})
+        if action == 'download':
+            return self.send_json(self.download_days(station, body))
         if action == 'automask':
             try:
                 start, stop = date.fromisoformat(str(body.get('start'))), date.fromisoformat(str(body.get('stop')))
@@ -246,6 +253,29 @@ class Handler(BaseHTTPRequestHandler):
             application.discoveries[station] = masks.Discovery(application.refl_code, station, start, stop)
             return self.send_json(application.discoveries[station].status())
         self.send_error(404, 'no such route')
+
+    def download_days(self, station: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Fetch the days named from the archive, or stop the fetch under way.
+
+        A day that already holds an SNR file is left as it is: nothing is replaced here."""
+        downloads = self.application.live.downloads
+        if body.get('cancel'):
+            return downloads.cancel(station)
+        igs = self.application.igs.get(station)
+        if not igs:
+            raise ValueError(f'{station} is not one of this instance\'s stations, so its archive name is not known')
+        try:
+            days = sorted({date.fromisoformat(str(one)) for one in body.get('days') or []})
+        except ValueError:
+            raise ValueError('days are written as 2026-12-31') from None
+        if not days:
+            raise ValueError('no day was chosen')
+        if days[-1] > datetime.now(timezone.utc).date():
+            raise ValueError('a day that has not come yet cannot be fetched')
+        rate = str(body.get('rate') or 'low')
+        if rate not in download.RATES:
+            raise ValueError(f'rate is one of {", ".join(download.RATES)}')
+        return downloads.start(station, igs, days[0], days[-1], rate=rate, days=days).status()
 
     def engine_file(self, name: str) -> None:
         """Serve one file of the engine's own viewer, from inside its ``viewer/`` folder only."""

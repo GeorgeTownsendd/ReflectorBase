@@ -66,7 +66,9 @@
   /* The days card runs down to the foot of the map card beside it and scrolls within that height. */
   #tleft > .card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   #tleft > .card > .body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; }
-  @media (min-width: 641px) { #tleft { contain: size; } }
+  /* On a wide window the squares are large, so the card grows past the map's foot to keep about two and a half
+     years in sight: seven squares a year row, at the width a week column has there. */
+  @media (min-width: 641px) { #tleft { contain: size; min-height: calc((100vw - 660px) / 53 * 17.5 + 150px); } }
   @media (max-width: 640px) { #calendar { max-height: 300px; } }
   .foot { padding: 6px 12px 8px; border-top: 1px solid var(--line); color: var(--dim); font-size: 11px; }
   #map { width: 100%; aspect-ratio: 1 / 1; min-height: min(360px, 27vh); max-height: min(560px, 42vh);
@@ -116,8 +118,8 @@
   #calendar { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px 0; }
   .year { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 12px; }
   .year > .label { width: 56px; flex: none; font-weight: 650; padding-top: 14px; }
-  /* the weeks share the room there is, so a year fits a narrow window, and stop growing at the size they read best */
-  .year > .grid { flex: 1; min-width: 0; max-width: 700px; }
+  /* the weeks share all the room there is, so a year fits a narrow window and fills a wide one */
+  .year > .grid { flex: 1; min-width: 0; }
   .year > .label small { display: block; font-weight: 400; color: var(--dim); font-size: 11px; }
   .months { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; font-size: 10px;
             color: var(--dim); height: 14px; white-space: nowrap; }
@@ -128,6 +130,14 @@
   .cell.has { cursor: pointer; }
   .cell.has:hover, .cell.on { outline: 2px solid var(--ink); outline-offset: 1px; }
   .cell.out { visibility: hidden; }
+  /* choosing days to download: only a day with no data can be taken, so the rest stand back */
+  #calendar.choosing .cell.has, #calendar.choosing .cell.ahead { opacity: .3; cursor: default; }
+  #calendar.choosing .cell:not(.has):not(.ahead) { cursor: pointer; }
+  #calendar .cell.picked { background: var(--ink); }
+  #fetch-choose, #fetch-running { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #fetch-choose[hidden], #fetch-running[hidden], #fetch-idle[hidden] { display: none; }
+  #fetch-bar { width: 120px; height: 8px; accent-color: var(--edge); }
+  small.bad { color: var(--bad); font-weight: 400; }
   /* a day an engine has estimated wears a thin dark edge, whatever the view */
   .cell.run { box-shadow: inset 0 0 0 2px var(--ink); }
   .hatch { background-image: repeating-linear-gradient(45deg, var(--unknown) 0 2px, #e3e6ea 2px 4px); }
@@ -182,7 +192,23 @@
   <div id="top">
     <div id="tleft">
       <section class="card">
-        <h2>Station data <small id="span"></small></h2>
+        <h2>Station data <small id="span"></small>
+          <span class="spacer"></span>
+          <span id="fetch-idle"><button id="select" title="choose days with no data, to download them">Select</button></span>
+          <span id="fetch-choose" hidden>
+            <small>Shift-click to select a range</small>
+            <b id="fetch-count">0 days</b>
+            <button id="fetch-low" title="the archive's 30-second files">Download low rate</button>
+            <button id="fetch-high" title="the archive's 1-second files, which are far larger">Download high rate</button>
+            <button id="fetch-cancel">Cancel</button>
+          </span>
+          <span id="fetch-running" hidden>
+            <progress id="fetch-bar" max="1" value="0"></progress>
+            <small id="fetch-said"></small>
+            <button id="fetch-stop">Stop</button>
+          </span>
+          <small id="fetch-fail" class="bad"></small>
+        </h2>
         <div class="body">
           <div id="calendar"></div>
           <div class="foot"><div id="legend"></div></div>
@@ -231,7 +257,7 @@
     </div>
   </div>
   <div class="actions">
-    <button id="m-auto">Auto mask...</button>
+    <button id="m-auto">Auto mask</button>
     <button id="m-revert">Revert</button>
     <progress id="m-progress" max="1" value="0" hidden></progress>
     <span class="said" id="m-said"></span>
@@ -260,7 +286,7 @@ const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-const state = { station: '', data: null, byDate: new Map(), view: 'source', day: null, psmsl: new Map() };
+const state = { station: '', data: null, byDate: new Map(), view: 'source', day: null, psmsl: new Map(), fetchable: new Set() };
 
 async function getJSON(url) {
   const response = await fetch(url);
@@ -405,8 +431,108 @@ function bindCalendar() {
   });
   $('calendar').addEventListener('mouseleave', () => { tip.hidden = true; });
   $('calendar').addEventListener('click', (event) => {
+    if (fetching.choosing) return chooseDay(event);
     const cell = event.target.closest('.cell.has, .cell.run');
     if (cell) showDay(cell.dataset.date);
+  });
+}
+
+// ------------------------------------------------------------ downloading days
+
+/** The days chosen to download, the day last pressed, and the poll of a download under way. */
+const fetching = { choosing: false, picked: new Set(), last: null, timer: null };
+const todayUTC = () => new Date().toISOString().slice(0, 10);
+/** A day that can be downloaded: one with no data that has already come. */
+const fetchable = (iso) => !state.byDate.has(iso) && iso <= todayUTC();
+
+function paintFetch() {
+  $('calendar').classList.toggle('choosing', fetching.choosing);
+  for (const cell of $('calendar').querySelectorAll('.cell[data-date]')) {
+    cell.classList.toggle('picked', fetching.picked.has(cell.dataset.date));
+    cell.classList.toggle('ahead', cell.dataset.date > todayUTC());
+  }
+  const count = fetching.picked.size;
+  $('fetch-count').textContent = `${count} day${count === 1 ? '' : 's'}`;
+  $('fetch-low').disabled = $('fetch-high').disabled = !count;
+}
+
+function setChoosing(on) {
+  fetching.choosing = on;
+  fetching.picked.clear();
+  fetching.last = null;
+  $('fetch-idle').hidden = on;
+  $('fetch-choose').hidden = !on;
+  $('fetch-fail').textContent = '';
+  paintFetch();
+}
+
+/** A press takes or lets go of one day; with shift it takes every day without data from the last press to this one. */
+function chooseDay(event) {
+  const cell = event.target.closest('.cell[data-date]');
+  if (!cell || !fetchable(cell.dataset.date)) return;
+  const iso = cell.dataset.date;
+  if (event.shiftKey && fetching.last) {
+    const [from, to] = [fetching.last, iso].sort();
+    for (let at = new Date(from + 'T00:00:00Z'); at.toISOString().slice(0, 10) <= to; at.setUTCDate(at.getUTCDate() + 1)) {
+      const day = at.toISOString().slice(0, 10);
+      if (fetchable(day)) fetching.picked.add(day);
+    }
+  } else if (fetching.picked.has(iso)) fetching.picked.delete(iso);
+  else fetching.picked.add(iso);
+  fetching.last = iso;
+  paintFetch();
+}
+
+/** Show a download's progress and follow it; when it ends the calendar is read again. */
+function followFetch(job) {
+  clearTimeout(fetching.timer);
+  const running = job.state === 'running';
+  $('fetch-running').hidden = !running;
+  $('fetch-idle').hidden = running || fetching.choosing;
+  if (!running) return false;
+  const missing = (job.counts || {}).missing || 0;
+  $('fetch-bar').max = job.total || 1;
+  $('fetch-bar').value = job.settled || 0;
+  $('fetch-said').textContent = `${job.settled} of ${job.total} days` + (missing ? `, ${missing} not found` : '');
+  const station = state.station;
+  fetching.timer = setTimeout(async () => {
+    if (station !== state.station) return;
+    let next;
+    try { next = await getJSON(`/api/data/${encodeURIComponent(station)}/download`); }
+    catch (error) { next = job; }
+    if (station !== state.station) return;
+    if (!followFetch(next)) {
+      const lost = (next.counts || {}).missing || 0;
+      $('fetch-fail').textContent = next.state === 'failed' ? next.message
+        : lost ? `${lost} day${lost === 1 ? ' was' : 's were'} not found at the archive` : '';
+      load(station, state.day);
+    }
+  }, 1000);
+  return true;
+}
+
+async function startFetch(rate) {
+  const station = state.station;
+  try {
+    const response = await fetch(`/api/data/${encodeURIComponent(station)}/download`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ days: [...fetching.picked].sort(), rate }) });
+    const text = await response.text();
+    if (!response.ok) throw new Error(text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() || String(response.status));
+    setChoosing(false);
+    followFetch(JSON.parse(text));
+  } catch (error) { $('fetch-fail').textContent = String(error.message || error); }
+}
+
+function bindFetch() {
+  $('select').addEventListener('click', () => setChoosing(true));
+  $('fetch-cancel').addEventListener('click', () => setChoosing(false));
+  $('fetch-low').addEventListener('click', () => startFetch('low'));
+  $('fetch-high').addEventListener('click', () => startFetch('high'));
+  $('fetch-stop').addEventListener('click', () => fetch(`/api/data/${encodeURIComponent(state.station)}/download`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cancel: true }) }));
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && fetching.choosing && !document.querySelector('dialog[open]')) setChoosing(false);
   });
 }
 
@@ -966,6 +1092,7 @@ function showPsmsl() {
 }
 
 async function load(station, day) {
+  if (station !== state.station) { setChoosing(false); $('fetch-running').hidden = true; clearTimeout(fetching.timer); }
   state.station = station;
   showPsmsl();
   $('fail').textContent = '';
@@ -983,6 +1110,14 @@ async function load(station, day) {
   renderTiles();
   renderCalendar();
   repaint();
+  paintFetch();
+  // only a station of this instance has an archive name to fetch by
+  $('select').disabled = !state.fetchable.has(station);
+  $('select').title = $('select').disabled ? 'only a station of this instance can be downloaded'
+                                           : 'choose days with no data, to download them';
+  getJSON(`/api/data/${encodeURIComponent(station)}/download`).then((job) => {
+    if (station === state.station && $('fetch-running').hidden) followFetch(job);
+  }).catch(() => {});
   renderMask();
   // a day is kept only across a save made on this page; a page opened or refreshed starts with none chosen
   $('day-title').textContent = 'Metadata for yyyy-mm-dd';
@@ -994,6 +1129,7 @@ async function load(station, day) {
 
 async function start() {
   bindCalendar();
+  bindFetch();
   bindDay();
   bindMask();
   const query = new URLSearchParams(location.search);
@@ -1004,6 +1140,8 @@ async function start() {
   try { listing = await getJSON('/api/data'); }
   catch (error) { $('fail').textContent = String(error.message || error); return; }
   state.psmsl = new Map(listing.stations.filter((one) => one.psmsl).map((one) => [one.code, one.psmsl]));
+  state.fetchable = new Set(listing.stations.filter((one) => one.fetchable).map((one) => one.code));
+  if ($('select').disabled && state.fetchable.has(state.station)) $('select').disabled = false;
   showPsmsl();
   const option = (one) => `<option value="${esc(one.code)}">${esc(one.code)} ${esc(one.name)} · ${one.days} days</option>`;
   const listed = listing.stations.filter((one) => one.listed);
