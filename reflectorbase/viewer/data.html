@@ -467,7 +467,7 @@ function provenanceRows(kind, told) {
     add('gnssrefl', esc(told.gnssrefl));
   } else {
     add('from', told.source ? `<span class="mono">${esc(told.source)}</span>` : '');
-    add('orbit', (told.orbits || []).map(orbitLine).join(''));
+    add((told.orbits || []).length === 1 ? 'orbit' : 'orbits', (told.orbits || []).map(orbitLine).join(''));
   }
   return rows;
 }
