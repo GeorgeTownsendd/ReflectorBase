@@ -445,7 +445,7 @@ function kindCard(day, kind) {
   ];
   if (!told.known) rows.push(['provenance', 'unknown']);
   const logs = (told.logs || []).map((log) =>
-    `<button data-log="${esc(log)}">${esc({ translation: "gnssrefl's log", download: 'download transcript',
+    `<button data-log="${esc(log)}">${esc({ translation: 'gnssrefl log', download: 'conversion log',
                                              stream: 'stream log' }[log])}</button>`).join('');
   return `<div class="kind"><h3>${swatch}${title}</h3>`
     + `<table>${rows.map(([label, value]) => `<tr><th>${esc(label)}</th><td>${value}</td></tr>`).join('')}</table>`
