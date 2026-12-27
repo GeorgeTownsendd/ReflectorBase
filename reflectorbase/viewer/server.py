@@ -185,7 +185,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(self.application.live.start(station))
                 if action == 'bootstrap':
                     return self.send_json(self.application.live.bootstrap(
-                        station, str(body.get('rate') or 'low'), body.get('days')))
+                        station, str(body.get('rate') or 'low'), body.get('days'), bool(body.get('save_mask'))))
                 if action == 'regenerate':
                     return self.send_json(self.application.live.regenerate(
                         station, str(body.get('rate') or 'low'), body.get('days')))

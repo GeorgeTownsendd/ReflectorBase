@@ -30,6 +30,7 @@ described here.
 | `REFL_CODE` | gnssrefl's data folder, where an engine finds any station file it asks for, such as an `invsnr` input file |
 | `EXE`, `ORBITS` | gnssrefl's folders for executables and orbits |
 | `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS` | `1` |
+| `REFLECTORBASE_SAVE_AUTO_MASK` | `1` when a bootstrap was started with *Save auto mask updates to station config file*; an engine that finds a station's mask itself, and says so with `"auto_mask": true` in its `engine.json`, then writes what it finds to the station's `invsnr` input file. Unset otherwise, and never set for a replay |
 
 ### The stream
 

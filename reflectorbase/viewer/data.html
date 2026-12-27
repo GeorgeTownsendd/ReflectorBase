@@ -1062,8 +1062,10 @@ function renderMask() {
   const height = drawnHeight();
   // the map itself shows a mask; only its absence is put in words
   const foot = $('mask-foot');
-  foot.hidden = Boolean(mask.elevations && mask.azimuths);
-  foot.textContent = foot.hidden ? '' : 'this station has no mask yet; set one with Edit mask';
+  const found = ((state.data.configuration.invsnr || {}).values || {}).auto_mask;
+  foot.hidden = Boolean(mask.elevations && mask.azimuths) && !found;
+  foot.textContent = !(mask.elevations && mask.azimuths) ? 'this station has no mask yet; set one with Edit mask'
+    : found ? `found by auto mask${found.to ? `, to ${found.to}` : ''}` : '';
   if (!map) return;
   if (chart.layer) { chart.layer.remove(); chart.layer = null; }
   if (!mask.elevations || !mask.azimuths) return;

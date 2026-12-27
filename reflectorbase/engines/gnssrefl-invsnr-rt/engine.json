@@ -6,6 +6,7 @@
   "product": "water_level",
   "bootstrap_days": 7,
   "history_hours": 0,
+  "auto_mask": true,
   "run": [
     "{python}",
     "{engine}/estimator/engine.py"

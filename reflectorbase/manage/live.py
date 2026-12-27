@@ -253,6 +253,10 @@ def checkpoint_for(runs_root: Path, station: str, run: str | None = None) -> Pat
     return best[1]
 
 
+#: Set to ``1`` in an engine's environment when the masks it finds are to be written to the station's files.
+SAVE_MASK = 'REFLECTORBASE_SAVE_AUTO_MASK'
+
+
 def environment(refl_code: Path) -> dict[str, str]:
     """A child process's environment: gnssrefl's directories and single-threaded BLAS."""
     refl_code = Path(refl_code)
@@ -534,7 +538,8 @@ class Session:
 
     def __init__(self, station: str, igs: str, run_dir: Path, resume_from: Path | None,
                  refl_code: Path, streams: Streams, *,
-                 mountpoint: str | None = None, caster: str | None = None):
+                 mountpoint: str | None = None, caster: str | None = None,
+                 env: dict[str, str] | None = None):
         self.station = station.lower()
         self.igs = igs
         self.mountpoint = mountpoint or mountpoint_for(igs)
@@ -550,7 +555,7 @@ class Session:
         self.cancelled = threading.Event()
         self.lock = threading.Lock()
         self.engine = Child('engine', self._engine_command(),
-                            engines.current().environment(environment(self.refl_code)),
+                            {**engines.current().environment(environment(self.refl_code)), **(env or {})},
                             log=self.run_dir / 'engine.log', fed=True)
 
     # -- the command -------------------------------------------------------
@@ -713,7 +718,8 @@ class LiveSessions:
         self.lock = threading.Lock()
 
     def start(self, station: str, igs: str, *, run: str | None = None,
-              mountpoint: str | None = None, caster: str | None = None) -> Session:
+              mountpoint: str | None = None, caster: str | None = None,
+              env: dict[str, str] | None = None) -> Session:
         station = station.lower()
         with self.lock:
             held = self.sessions.get(station)
@@ -743,7 +749,7 @@ class LiveSessions:
                        else live_run_dir(self.runs_root, station, resume))
             session = Session(station, igs, run_dir, resume,
                               self.refl_code, self.streams,
-                              mountpoint=target_mountpoint, caster=target_caster)
+                              mountpoint=target_mountpoint, caster=target_caster, env=env)
             self.sessions[station] = session
         threading.Thread(target=session.run, daemon=True).start()
         return session

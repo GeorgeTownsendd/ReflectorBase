@@ -234,7 +234,8 @@ class LiveService:
         if not self._checkpoint_available(code):
             raise RuntimeError(f'{code} has no bootstrap checkpoint')
         caster, mountpoint = self._ntrip_target(station)
-        self.sessions.start(code, station.get('igs') or '', mountpoint=mountpoint, caster=caster)
+        self.sessions.start(code, station.get('igs') or '', mountpoint=mountpoint, caster=caster,
+                            env=self._engine_env(code))
         self._want(code, True)
         return self.snapshot(code)
 
@@ -251,10 +252,36 @@ class LiveService:
             if (code in stations) == on:
                 return
             stations = stations | {code} if on else stations - {code}
-            self.wanted_path.parent.mkdir(parents=True, exist_ok=True)
-            temporary = self.wanted_path.with_suffix('.tmp')
-            temporary.write_text(json.dumps({'stations': sorted(stations)}, indent=1))
-            temporary.replace(self.wanted_path)
+            self._keep({'stations': sorted(stations)})
+
+    def _kept(self) -> dict[str, Any]:
+        """Everything kept across restarts: the stations to stream and those whose found masks are saved."""
+        try:
+            kept = json.loads(self.wanted_path.read_text())
+        except (OSError, ValueError):
+            return {}
+        return kept if isinstance(kept, dict) else {}
+
+    def _keep(self, change: dict[str, Any]) -> None:
+        kept = {**self._kept(), **change}
+        self.wanted_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.wanted_path.with_suffix('.tmp')
+        temporary.write_text(json.dumps(kept, indent=1))
+        temporary.replace(self.wanted_path)
+
+    def saves_mask(self, code: str) -> bool:
+        """Whether the masks the engine finds for a station are written to its station file."""
+        return code in (self._kept().get('save_auto_mask') or [])
+
+    def _save_mask(self, code: str, on: bool) -> None:
+        with self.lock:
+            stations = set(self._kept().get('save_auto_mask') or [])
+            stations = stations | {code} if on else stations - {code}
+            self._keep({'save_auto_mask': sorted(stations)})
+
+    def _engine_env(self, code: str) -> dict[str, str]:
+        """What a station's engine is told beyond the usual: to keep the masks it finds, where that was asked."""
+        return {live.SAVE_MASK: '1'} if self.saves_mask(code) else {}
 
     def keep_alive(self) -> dict[str, Any]:
         """Start every wanted station that is neither streaming nor bootstrapping."""
@@ -295,7 +322,7 @@ class LiveService:
             raise ValueError(f'bootstrap days must be a whole number from {low} to {high}')
         return days
 
-    def bootstrap(self, code: str, rate: str, days: Any = None) -> dict[str, Any]:
+    def bootstrap(self, code: str, rate: str, days: Any = None, save_mask: bool = False) -> dict[str, Any]:
         station = self.station(code)
         code = station['code']
         if rate not in download.RATES:
@@ -308,6 +335,8 @@ class LiveService:
         if self._checkpoint_available(code):
             raise RuntimeError(f'{code} already has a bootstrap checkpoint')
         self._ensure_station_config(station)
+        # the choice holds for the bootstrap and for the stream that follows it
+        self._save_mask(code, bool(save_mask))
         self._start_bootstrap(station, rate, days=days)
         return self.snapshot(code)
 
@@ -362,7 +391,7 @@ class LiveService:
             self.sessions.streams.want(code, mountpoint, caster)
         job = self.downloads.bootstrap(code, station.get('igs') or '', start, stop,
                                        stream_after=True,
-                                       rate=rate, newest=self._newest_archive_day)
+                                       rate=rate, newest=self._newest_archive_day, env=self._engine_env(code))
         with self.lock:
             self.starting.add(code)
         threading.Thread(target=self._finish_bootstrap, args=(station, job, replace_live),
@@ -379,7 +408,8 @@ class LiveService:
             if replace_live:
                 self._retire_live(code)
             caster, mountpoint = self._ntrip_target(station)
-            self.sessions.start(code, station.get('igs') or '', mountpoint=mountpoint, caster=caster)
+            self.sessions.start(code, station.get('igs') or '', mountpoint=mountpoint, caster=caster,
+                                env=self._engine_env(code))
             self._want(code, True)
         except Exception as error:
             with self.lock:

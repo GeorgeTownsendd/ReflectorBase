@@ -669,7 +669,8 @@ class Downloads:
 
     def bootstrap(self, station: str, igs: str, start: date, stop: date,
                   stream_after: bool = False,
-                  rate: str = 'low', newest: Callable[[], date] | None = None) -> Job:
+                  rate: str = 'low', newest: Callable[[], date] | None = None,
+                  env: dict[str, str] | None = None) -> Job:
         """Download the range, then replay it into a run directory named for it.
 
         ``stream_after`` records that the live service will stream when this finishes.
@@ -679,7 +680,7 @@ class Downloads:
         run_dir = self.runs_root / bootstrap.run_name(station, start, stop)
         bootstrap.refuse_existing(run_dir)
         return self.start(station, igs, start, stop,
-                          bootstrap.Processing(run_dir, station, self.refl_code),
+                          bootstrap.Processing(run_dir, station, self.refl_code, env=env),
                           stream_after, rate, True, newest)
 
     def status(self, station: str = '') -> dict[str, Any]:

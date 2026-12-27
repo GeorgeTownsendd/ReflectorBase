@@ -35,6 +35,8 @@ except ImportError as exc:
     ) from None
 
 NAME = 'gnssrefl-invsnr-rt'
+#: Set by ReflectorBase when the masks this engine finds are to be written to the station's invsnr input file.
+SAVE_MASK = os.environ.get('REFLECTORBASE_SAVE_AUTO_MASK') == '1'
 VERSION = '1.0.0'
 OUTPUT_INTERVAL_SEC = 120.0
 LAG_SEC = 7200.0
@@ -247,7 +249,7 @@ def run(args: argparse.Namespace) -> int:
         )
         if needs_mask:
             auto_mask_ctl = rt.AutoMaskController(
-                station, config, pressure, temperature, l2c_sats, l5_sats, write_config=False,
+                station, config, pressure, temperature, l2c_sats, l5_sats, write_config=SAVE_MASK,
             )
         if saved_ckpt is not None:
             if saved_ckpt.get('estimator'):

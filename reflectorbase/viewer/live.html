@@ -260,6 +260,23 @@
   .mark.waiting { border-style: dashed; }
   .empty { color: var(--dim); font-size: 11px; padding: 2px 0; }
   #bootstrap-controls { display: inline-flex; align-items: center; gap: 5px; }
+  /* the one thing to do with a station nothing has been done with */
+  button.go { background: #1a7f37; border-color: #1a7f37; color: #fff; font-weight: 600; }
+  button.go:hover { background: #17692e; }
+  button.go:disabled { opacity: .55; }
+  dialog { border: 1px solid var(--line); border-radius: 8px; padding: 0; color: var(--ink);
+           box-shadow: 0 12px 40px rgba(0,0,0,.22); max-width: min(560px, 96vw); font-size: 13px; }
+  dialog::backdrop { background: rgba(22,24,29,.35); }
+  dialog > h2 { margin: 0; padding: 9px 14px; font-size: 13px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  dialog > .body { padding: 12px 14px; }
+  dialog > .actions { display: flex; gap: 8px; align-items: center; padding: 9px 14px; border-top: 1px solid var(--line);
+                      background: var(--panel); }
+  dialog table { border-collapse: collapse; }
+  dialog th { text-align: left; font-weight: 500; color: var(--dim); padding: 4px 14px 4px 0; vertical-align: top; }
+  dialog td { padding: 4px 0; }
+  dialog label { margin-right: 12px; white-space: nowrap; }
+  dialog .said { font-size: 12px; color: var(--bad); }
+  dialog .spacer { margin-left: auto; }
   #bootstrap-controls[hidden], #bootstrap-progress[hidden] { display: none; }
   #bootstrap-progress { display: inline-flex; align-items: center; gap: 8px; }
   #bootstrap-progress progress { width: min(280px, 35vw); height: 9px; }
@@ -355,12 +372,7 @@
   <a href="/data" id="gear" class="gear" title="Config" aria-label="Config"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></a>
   <span id="replay-tag" hidden></span>
   <span id="bootstrap-controls" hidden>
-    <span>bootstrap</span>
-    <button id="bootstrap-low" title="30-second GA archive; about 60 files">low rate</button>
-    <button id="bootstrap-high" title="1-second GA archive; 96 files per day and much larger">high rate</button>
-    <input id="bootstrap-days" type="range" min="1" max="365" step="1" value="60"
-           title="how many days of archive the bootstrap replays before streaming">
-    <span id="bootstrap-days-label">60 days</span>
+    <button id="bootstrap-open" class="go">Bootstrap station</button>
   </span>
   <button id="start">start streaming</button>
   <button id="stop">stop</button>
@@ -380,6 +392,28 @@
     <button id="live"></button>
   </span>
 </header>
+<dialog id="bootstrap-dialog">
+  <h2>Bootstrap station</h2>
+  <div class="body">
+    <table>
+      <tr><th>station</th><td id="bootstrap-station"></td></tr>
+      <tr><th>archive</th><td>
+        <label><input type="radio" name="bootstrap-rate" value="low" checked> low rate, 30 s</label>
+        <label><input type="radio" name="bootstrap-rate" value="high"> high rate, 1 s</label></td></tr>
+      <tr><th>bootstrap days</th><td>
+        <input id="bootstrap-days" type="range" min="1" max="365" step="1" value="60">
+        <span id="bootstrap-days-label">60 days</span></td></tr>
+      <tr id="bootstrap-mask-row" hidden><th></th><td>
+        <label><input type="checkbox" id="bootstrap-save-mask" checked> Save auto mask updates to station config file</label></td></tr>
+    </table>
+  </div>
+  <div class="actions">
+    <span class="said" id="bootstrap-said"></span>
+    <span class="spacer"></span>
+    <button id="bootstrap-cancel">Cancel</button>
+    <button id="bootstrap-start" class="go">Start</button>
+  </div>
+</dialog>
 <div id="offline"></div>
 <div id="notes" hidden></div>
 <div id="starting" hidden>starting engine... this will take a few minutes</div>
@@ -1336,7 +1370,7 @@ function renderHealth(payload) {
   const bootstrapping = session.state === 'bootstrapping';
   const streaming = ['starting', 'running', 'stopping'].includes(session.state);
   $('bootstrap-controls').hidden = payload.checkpoint_available || bootstrapping;
-  $('bootstrap-low').disabled = $('bootstrap-high').disabled = $('bootstrap-days').disabled = bootstrapping;
+  $('bootstrap-open').disabled = bootstrapping;
   $('start').hidden = !payload.checkpoint_available || streaming || bootstrapping;
   $('start').disabled = streaming || bootstrapping;
   $('stop').hidden = !(streaming || bootstrapping);
@@ -2293,7 +2327,7 @@ function setOffline(reason) {
   document.body.classList.toggle('offline', Boolean(reason));
   $('offline').textContent = reason || '';
   if (!reason) return;
-  for (const id of ['start', 'stop', 'bootstrap-low', 'bootstrap-high', 'bootstrap-days']) {
+  for (const id of ['start', 'stop', 'bootstrap-open']) {
     const button = $(id);
     if (button) button.disabled = true;
   }
@@ -2635,28 +2669,34 @@ async function start() {
     catch (error) { state.refusal = String(error.message || error); }
     tick();
   });
-  /** Name the chosen bootstrap length beside the slider and in the low rate button's hint. */
+  /** Name the chosen bootstrap length beside the slider. */
   const paintDays = () => {
     const days = Number($('bootstrap-days').value);
     $('bootstrap-days-label').textContent = days === 1 ? '1 day' : `${days} days`;
-    $('bootstrap-low').title = `30-second GA archive; about ${days} file${days === 1 ? '' : 's'}`;
   };
   $('bootstrap-days').addEventListener('input', paintDays);
   paintDays();
-  for (const rate of ['low', 'high']) {
-    $(`bootstrap-${rate}`).addEventListener('click', async () => {
-      $('bootstrap-low').disabled = $('bootstrap-high').disabled = true;
-      state.refusal = '';
-      try {
-        const days = Number($('bootstrap-days').value);
-        await post(`/api/live/${encodeURIComponent(state.station)}/bootstrap`, {rate, days});
-      } catch (error) {
-        state.refusal = String(error.message || error);
-        $('bootstrap-low').disabled = $('bootstrap-high').disabled = false;
-      }
-      tick();
-    });
-  }
+  // A bootstrap is asked for in a window of its own: how much archive, at what rate, and whether the masks
+  // the engine finds on the way are kept in the station's file.
+  $('bootstrap-open').addEventListener('click', () => {
+    $('bootstrap-station').textContent = state.station;
+    $('bootstrap-said').textContent = '';
+    $('bootstrap-dialog').showModal();
+  });
+  $('bootstrap-cancel').addEventListener('click', () => $('bootstrap-dialog').close());
+  $('bootstrap-start').addEventListener('click', async () => {
+    $('bootstrap-start').disabled = true;
+    state.refusal = '';
+    try {
+      await post(`/api/live/${encodeURIComponent(state.station)}/bootstrap`, {
+        rate: document.querySelector('input[name="bootstrap-rate"]:checked').value,
+        days: Number($('bootstrap-days').value),
+        save_mask: !$('bootstrap-mask-row').hidden && $('bootstrap-save-mask').checked });
+      $('bootstrap-dialog').close();
+    } catch (error) { $('bootstrap-said').textContent = String(error.message || error); }
+    $('bootstrap-start').disabled = false;
+    tick();
+  });
   $('stop').addEventListener('click', async () => {
     $('stop').disabled = true;
     state.refusal = '';
@@ -2776,6 +2816,8 @@ async function describeEngine() {
     try { localStorage.setItem(ENGINE_ONLY_KEY, only ? '1' : ''); } catch (error) { /* not kept */ }
     // the plots were left out for an engine that drew everything itself, and this one does not
     if (was && !only) rebuild();
+    // only an engine that finds masks itself can be asked to keep them
+    $('bootstrap-mask-row').hidden = !engine.auto_mask;
     const days = $('bootstrap-days');
     if (engine.bootstrap_days) {
       days.value = Math.min(Number(days.max), Math.max(Number(days.min), engine.bootstrap_days));

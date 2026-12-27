@@ -29,6 +29,8 @@ class Engine:
     folder: Path
     run: tuple[str, ...]
     product: str
+    #: Whether the engine finds a station's mask itself where none is set, and can be told to keep what it finds.
+    auto_mask: bool = False
 
     @property
     def viewer(self) -> Path | None:
@@ -58,7 +60,8 @@ class Engine:
     def describe(self) -> dict[str, object]:
         return {'name': self.name, 'title': self.title, 'version': self.version,
                 'bootstrap_days': self.bootstrap_days, 'product': self.product,
-                'default_viewer': products.get(self.product).default_viewer, 'viewer': self.viewer is not None}
+                'default_viewer': products.get(self.product).default_viewer, 'viewer': self.viewer is not None,
+                'auto_mask': self.auto_mask}
 
 
 def _product(manifest: dict[str, object], folder: Path) -> str:
@@ -104,4 +107,4 @@ def get(name: str) -> Engine:
     return Engine(str(manifest['name']), str(manifest.get('title') or manifest['name']),
                   str(manifest.get('version') or ''), int(manifest.get('bootstrap_days') or 0),
                   float(manifest.get('history_hours') or 0.0), folder, tuple(manifest['run']),
-                  products.get(_product(manifest, folder)).name)
+                  products.get(_product(manifest, folder)).name, bool(manifest.get('auto_mask')))

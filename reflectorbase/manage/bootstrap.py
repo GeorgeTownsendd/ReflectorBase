@@ -36,7 +36,10 @@ def refuse_existing(run_dir: Path) -> None:
 class Processing:
     """The engine's replay of the days a download fetched, with progress read from its daily checkpoints."""
 
-    def __init__(self, run_dir: Path, station: str, refl_code: Path, engine: engines.Engine | None = None):
+    def __init__(self, run_dir: Path, station: str, refl_code: Path, engine: engines.Engine | None = None,
+                 env: dict[str, str] | None = None):
+        #: What is added to the engine's environment, such as the word to keep the masks it finds.
+        self.env = dict(env or {})
         #: The engine replayed through: this instance's own unless another is named.
         self.engine = engine or engines.current()
         self.run_dir = Path(run_dir)
@@ -91,7 +94,7 @@ class Processing:
             self.state = 'running'
         try:
             process = subprocess.Popen(
-                self.command(), env=self.engine.environment(live.environment(self.refl_code)),
+                self.command(), env={**self.engine.environment(live.environment(self.refl_code)), **self.env},
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
         except OSError as error:
