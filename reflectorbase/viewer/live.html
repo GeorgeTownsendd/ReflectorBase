@@ -298,6 +298,7 @@
   #replay-bottom[hidden] { display: none; }
   #replay-note { padding: 0 14px 10px; font-size: 12px; color: var(--dim); text-align: center; }
   #replay-note[hidden] { display: none; }
+  #settle-switch[hidden] { display: none; }
   @media (max-width: 640px) { #replay-bottom { grid-template-columns: 1fr; } }
   #rleft, #rright { display: flex; flex-direction: column; min-width: 0; }
   #rleft > .card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -934,18 +935,23 @@ const WINDOWS = [[21600, '6h'], [43200, '12h'], [86400, '24h'], [172800, '48h']]
 /** The window switch, which the water level header carries at its right. */
 function windowSwitch() {
   if (REPLAY) {
-    // a run is shown whole, so in place of the windows it has one switch: its bootstrap days in view or out of it
-    const button = document.createElement('button');
-    button.id = 'settle-switch';
-    button.className = 'yreset';
-    button.addEventListener('click', () => {
-      state.hideSettle = !state.hideSettle;
+    // a run is shown whole, so in place of the windows it has one choice: its bootstrap days in view or out of it
+    const host = document.createElement('span');
+    host.className = 'segmented mini';
+    host.id = 'settle-switch';
+    host.setAttribute('role', 'group');
+    host.setAttribute('aria-label', 'bootstrap days');
+    host.innerHTML = '<button data-settle="show">Show bootstrap</button><button data-settle="hide">Hide bootstrap</button>';
+    host.addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-settle]');
+      if (!button) return;
+      state.hideSettle = button.dataset.settle === 'hide';
       state.autoWindow = true;
       paintSettleSwitch();
       setFollow(true);
     });
     setTimeout(paintSettleSwitch, 0);
-    return button;
+    return host;
   }
   const host = document.createElement('span');
   host.className = 'segmented mini';
@@ -957,12 +963,14 @@ function windowSwitch() {
   return host;
 }
 
-/** The bootstrap switch says what pressing it does, and is there only for a run that has bootstrap days. */
+/** The bootstrap switch marks which of its two is in force, and is there only for a run that has bootstrap days. */
 function paintSettleSwitch() {
-  const button = $('settle-switch');
-  if (!button) return;
-  button.hidden = !state.settle;
-  button.textContent = state.hideSettle ? 'Show bootstrap' : 'Hide bootstrap';
+  const host = $('settle-switch');
+  if (!host) return;
+  host.hidden = !state.settle;
+  for (const button of host.querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String((button.dataset.settle === 'hide') === Boolean(state.hideSettle)));
+  }
 }
 
 /** A plot's header: its name, which folds the plot; its key values, shown
