@@ -785,7 +785,7 @@ async function autoMask() {
   if (!held.length) { openMask(null); $('m-said').textContent = 'no SNR day is held to find a mask from'; return; }
   const chosen = await pickDays({
     title: 'Auto Site Mask: Choose at least 7 days of data',
-    most: 31, first: held[Math.max(0, held.length - 7)], last: held[held.length - 1] });
+    first: held[Math.max(0, held.length - 7)], last: held[held.length - 1] });
   if (!chosen) return;
   if (!$('mask-dialog').open) openMask(null);
   for (const id of ['m-auto', 'm-save']) $(id).disabled = true;

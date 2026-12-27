@@ -20,9 +20,8 @@ from typing import Any
 
 from . import live
 
-#: The most days one discovery may read, and how long it may take.
-DISCOVER_DAYS = 31
-DISCOVER_TIMEOUT_SEC = 900
+#: How long one discovery may take before it is stopped.
+DISCOVER_TIMEOUT_SEC = 3600
 
 
 def place(refl_code: Path, station: str) -> Path:
@@ -98,8 +97,6 @@ class Discovery:
         days = (stop - start).days + 1
         if days < 1:
             raise ValueError('the range ends before it starts')
-        if days > DISCOVER_DAYS:
-            raise ValueError(f'{days} days is more than the {DISCOVER_DAYS} a mask is discovered from')
         self.state = 'running'
         self.total: int | None = None
         self.opened = 0
