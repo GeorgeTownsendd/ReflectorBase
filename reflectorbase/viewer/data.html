@@ -702,6 +702,13 @@ async function startReplay() {
   finally { $('replay-start').disabled = false; }
 }
 
+/** A run's first and last day, and how many days that is. */
+function dateRange(run) {
+  if (!run.first) return '';
+  const days = Math.round((Date.parse(run.last) - Date.parse(run.first)) / 86400000) + 1;
+  return `${esc(run.first)} to ${esc(run.last)} <span class="dim">(${days} day${days === 1 ? '' : 's'})</span>`;
+}
+
 /** A run's name as a link: the run being streamed opens the station's live page, and any other opens as a replay. */
 function runLink(run) {
   const live = replaying.streaming === run.name || run.state === 'streaming';
@@ -728,7 +735,7 @@ function renderReplays(runs) {
     ? '<thead><tr><th>run</th><th>engine</th><th>date range</th><th>state</th></tr></thead>'
       + runs.map((run) => `<tr><td class="mono">${runLink(run)}</td>`
         + `<td>${esc(run.engine || '')}</td>`
-        + `<td>${run.first ? `${esc(run.first)} to ${esc(run.last)}` : ''}</td><td>${runState(run)}</td></tr>`).join('')
+        + `<td>${dateRange(run)}</td><td>${runState(run)}</td></tr>`).join('')
     : '<tr><td class="dim">no replays yet</td></tr>';
 }
 
@@ -843,7 +850,7 @@ function runsCard(iso) {
   return `<div class="kind" style="grid-column:1/-1"><h3>${swatch}Replays including this day</h3>`
     + '<table class="grid"><thead><tr><th>run</th><th>engine</th><th>date range</th><th>state</th></tr></thead>'
     + covering.map((run) => `<tr><td class="mono">${runLink(run)}</td>`
-      + `<td>${esc(run.engine || 'not named')}</td><td>${esc(run.first)} to ${esc(run.last)}</td>`
+      + `<td>${esc(run.engine || 'not named')}</td><td>${dateRange(run)}</td>`
       + `<td>${run.finished ? 'finished ' + esc(when(run.finished).slice(0, 16)) : 'not finished'}</td></tr>`).join('')
     + '</table></div>';
 }
