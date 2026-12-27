@@ -527,6 +527,9 @@ function bindDay() {
     if (!button) return;
     const day = state.byDate.get(state.day);
     const pre = button.closest('.kind').querySelector('pre.log');
+    // pressing the button of the log on show closes it
+    if (!pre.hidden && pre.dataset.log === button.dataset.log) { pre.hidden = true; return; }
+    pre.dataset.log = button.dataset.log;
     pre.hidden = false;
     pre.textContent = 'reading...';
     try {
