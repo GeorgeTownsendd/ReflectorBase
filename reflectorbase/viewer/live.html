@@ -2325,10 +2325,11 @@ function renderReplay(payload) {
   const tag = $('replay-tag');
   tag.hidden = false;
   const far = replay.total ? ` · ${replay.processed} of ${replay.total} days` : '';
-  tag.innerHTML = `<b>Replay</b> ${esc(replay.name || REPLAY)} · `
-    + (replay.running ? `<span class="rdot"></span>running${far}`
-       : replay.state === 'failed' ? `<span style="color:var(--bad)">failed: ${esc(replay.message)}</span>`
-       : replay.finished ? 'finished' : 'stopped');
+  // a finished run is named and no more; one that is running, failed or stopped says so
+  const said = replay.running ? `<span class="rdot"></span>running${far}`
+    : replay.state === 'failed' ? `<span style="color:var(--bad)">failed: ${esc(replay.message)}</span>`
+    : replay.finished ? '' : 'stopped';
+  tag.innerHTML = esc(replay.name || REPLAY) + (said ? ` · ${said}` : '');
   document.title = `Replay - ${replay.name || REPLAY}`;
 }
 
