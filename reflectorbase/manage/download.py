@@ -398,6 +398,36 @@ def fetch_day(job: 'Job', year: int, doy: int, orbit: str = ORBIT) -> str:
     return output
 
 
+def failures_path(refl_code: Path, station: str) -> Path:
+    """The file that names the days of a station no archive file could be made for."""
+    return Path(refl_code) / 'logs' / 'downloads' / station.lower() / 'failed.json'
+
+
+def read_failures(refl_code: Path, station: str) -> dict[str, dict[str, Any]]:
+    """The days whose download failed, by date, each with when it was tried, at what rate and what was said."""
+    try:
+        days = json.loads(failures_path(refl_code, station).read_text()).get('days')
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return days if isinstance(days, dict) else {}
+
+
+def note_failure(refl_code: Path, station: str, day: date, rate: str | None, note: str = '') -> None:
+    """Record that a day's download failed, or with no ``rate`` that the day has since been made."""
+    days = read_failures(refl_code, station)
+    if rate is None:
+        if days.pop(day.isoformat(), None) is None:
+            return
+    else:
+        days[day.isoformat()] = {'tried': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+                                 'rate': rate, 'note': note}
+    path = failures_path(refl_code, station)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps({'days': dict(sorted(days.items()))}, indent=1) + '\n')
+    temporary.replace(path)
+
+
 class Job:
     """One station's range of days, fetched in the background."""
 
@@ -565,6 +595,12 @@ class Job:
                 day['note'] = (lines[-1] if lines else 'no SNR file was written')[:200]
             elif used != ORBITS[0]:
                 day['note'] = f'orbit {used}'
+        # A day that could not be made is written down, so it can be seen and tried again; one that
+        # was stopped half way is not a failure, and one made at last is no longer one.
+        if used:
+            note_failure(self.refl_code, self.station, when, None)
+        elif not self.cancelled.is_set():
+            note_failure(self.refl_code, self.station, when, self.rate, day.get('note', ''))
 
     def cancel(self) -> None:
         """Stop before the next day, terminate the running conversion and cancel the replay."""

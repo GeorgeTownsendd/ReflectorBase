@@ -537,6 +537,15 @@ def _stream_provenance(path: Path, year: int, doy: int, log: dict[str, Any], hel
             'opened': [_stamp(when) for when in entry['opened']], 'orbits': orbits}
 
 
+def _failures(refl_code: Path, station: str) -> dict[str, Any]:
+    """The days a download was tried for and no file could be made, as the download jobs wrote them down."""
+    try:
+        days = json.loads((refl_code / 'logs' / 'downloads' / station / 'failed.json').read_text()).get('days')
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return days if isinstance(days, dict) else {}
+
+
 def inventory(refl_code: Path, runs_root: Path, station: str, stream_log: Path | None = None) -> dict[str, Any]:
     """Everything held for one station: its days of SNR and what made them, its orbits, its mask and its runs."""
     station = station.lower()
@@ -565,6 +574,9 @@ def inventory(refl_code: Path, runs_root: Path, station: str, stream_log: Path |
                 newest = path
         if len(entry) > 3:
             days.append(entry)
+    held_days = {day['date'] for day in days}
+    failed = [{'date': when, **told} for when, told in sorted(_failures(refl_code, station).items())
+              if when not in held_days and isinstance(told, dict)]
     config = configuration(refl_code, station)
     mask = mask_of(config)
     sampling: dict[str, Any] = {'intervals_sec': sorted(intervals), 'nyquist': None}
@@ -580,6 +592,7 @@ def inventory(refl_code: Path, runs_root: Path, station: str, stream_log: Path |
         'station': station,
         'generated': _stamp(time.time()),
         'days': days,
+        'failed': failed,
         'configuration': config,
         'mask': mask,
         'position': position_of(config),

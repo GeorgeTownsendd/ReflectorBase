@@ -131,6 +131,8 @@
   .cell.has:hover, .cell.on { outline: 2px solid var(--ink); outline-offset: 1px; }
   .cell.out { visibility: hidden; }
   .year.ghost > .label { color: var(--dim); font-weight: 500; }
+  /* a day whose download failed: red, with a stroke across it so it is not told by colour alone */
+  .cell.failed { background: linear-gradient(135deg, transparent 42%, #fff 42% 58%, transparent 58%), var(--bad); }
   /* choosing days to download: only a day with no data can be taken, so the rest stand back */
   #calendar.choosing .cell.has, #calendar.choosing .cell.ahead { opacity: .3; cursor: default; }
   #calendar.choosing .cell:not(.has):not(.ahead) { cursor: pointer; }
@@ -292,7 +294,7 @@ const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-const state = { station: '', data: null, byDate: new Map(), view: 'source', day: null, psmsl: new Map(), fetchable: new Set() };
+const state = { station: '', data: null, byDate: new Map(), view: 'source', day: null, psmsl: new Map(), fetchable: new Set(), failed: new Map() };
 
 async function getJSON(url) {
   const response = await fetch(url);
@@ -341,6 +343,7 @@ function renderLegend() {
   $('legend').innerHTML = VIEWS[state.view].legend.map(([names, label]) =>
     `<span><span class="cell" data-paint="${esc(names)}"></span>${esc(label)}</span>`).join('')
     + '<span><span class="cell"></span>no data</span>'
+    + '<span><span class="cell failed"></span>failed</span>'
     + '<span><span class="cell run"></span>Replay available</span>';
   for (const cell of $('legend').querySelectorAll('[data-paint]')) paint(cell, cell.dataset.paint.split(' '));
 }
@@ -395,6 +398,7 @@ function renderCalendar() {
   buildCalendar($('calendar'), state.data.days, (cell, day) => {
     if (day) { cell.classList.add('has'); paintDay(cell, day); }
     if (runsOn(cell.dataset.date).length) cell.classList.add('run');
+    if (state.failed.has(cell.dataset.date)) cell.classList.add('failed');
   }, fetching.choosing ? FIRST_YEAR : null);
   renderLegend();
   markDay();
@@ -419,7 +423,7 @@ function tipFor(iso) {
   const day = state.byDate.get(iso);
   const date = new Date(iso + 'T00:00:00Z');
   const lines = [`<b>${esc(iso)}</b> · day ${Math.round((date - Date.UTC(date.getUTCFullYear(), 0, 1)) / 86400000) + 1}`];
-  if (!day) lines.push('no data');
+  if (!day) lines.push(state.failed.has(iso) ? 'download failed' : 'no data');
   for (const [kind, made] of [['archive', 'rinex2snr'], ['stream', 'stream2snr']]) {
     if (day && day[kind]) lines.push(`${made}, ${interval(day[kind].interval_sec)}`);
   }
@@ -442,7 +446,7 @@ function bindCalendar() {
   $('calendar').addEventListener('mouseleave', () => { tip.hidden = true; });
   $('calendar').addEventListener('click', (event) => {
     if (fetching.choosing) return chooseDay(event);
-    const cell = event.target.closest('.cell.has, .cell.run');
+    const cell = event.target.closest('.cell.has, .cell.run, .cell.failed');
     if (cell) showDay(cell.dataset.date);
   });
 }
@@ -524,7 +528,7 @@ function paintJob(job) {
     if (!cell || cell.classList.contains('has')) continue;
     cell.classList.toggle('working', day.state === 'fetching');
     cell.classList.toggle('made', day.state === 'made' || day.state === 'present');
-    cell.classList.toggle('hatch', day.state === 'missing');
+    cell.classList.toggle('failed', day.state === 'missing');
   }
 }
 
@@ -619,6 +623,14 @@ function kindCard(day, kind) {
   const file = day[kind];
   const title = kind === 'archive' ? 'Archive' : 'Stream';
   const swatch = `<span class="cell" style="background:var(--${kind})"></span>`;
+  const failed = kind === 'archive' && !file ? state.failed.get(day.date) : null;
+  if (failed) {
+    const rows = [['download', 'failed'], ['tried', esc(when(failed.tried))], ['rate', esc(failed.rate)],
+                  ['said', esc(failed.note)]].filter(([, value]) => value);
+    return `<div class="kind"><h3><span class="cell failed"></span>${title}</h3>`
+      + `<table>${rows.map(([label, value]) => `<tr><th>${label}</th><td>${value}</td></tr>`).join('')}</table>`
+      + '<div class="logs"><button data-log="download">gnssrefl stdout</button></div><pre class="log" hidden></pre></div>';
+  }
   if (!file) return `<div class="kind absent"><h3>${swatch}${title}</h3>no data</div>`;
   const told = file.provenance || {};
   const rows = [
@@ -669,7 +681,9 @@ function bindDay() {
   $('day-kinds').addEventListener('click', async (event) => {
     const button = event.target.closest('button[data-log]');
     if (!button) return;
-    const day = state.byDate.get(state.day);
+    // a day with no file still has a log if its download was tried
+    const at = new Date(state.day + 'T00:00:00Z');
+    const day = { year: at.getUTCFullYear(), doy: Math.round((at - Date.UTC(at.getUTCFullYear(), 0, 1)) / 86400000) + 1 };
     const pre = button.closest('.kind').querySelector('pre.log');
     // pressing the button of the log on show closes it
     if (!pre.hidden && pre.dataset.log === button.dataset.log) { pre.hidden = true; return; }
@@ -1161,6 +1175,7 @@ async function load(station, day) {
   if (station !== state.station) return;
   state.data = data;
   state.byDate = new Map(data.days.map((one) => [one.date, one]));
+  state.failed = new Map((data.failed || []).map((one) => [one.date, one]));
   state.day = null;
   $('main').hidden = false;
   document.title = `Data - ${station.toUpperCase()}`;
@@ -1181,7 +1196,7 @@ async function load(station, day) {
   $('day-sub').textContent = '';
   $('day-kinds').innerHTML = '<span class="dim">Click on a day for more information</span>';
   history.replaceState(null, '', `/data?station=${encodeURIComponent(station)}`);
-  if (day && (state.byDate.has(day) || runsOn(day).length)) showDay(day);
+  if (day && (state.byDate.has(day) || runsOn(day).length || state.failed.has(day))) showDay(day);
 }
 
 async function start() {

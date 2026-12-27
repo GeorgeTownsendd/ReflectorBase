@@ -156,3 +156,21 @@ def test_a_station_with_no_invsnr_file_and_no_position_is_refused_a_mask(tmp_pat
     from reflectorbase.manage import masks
     with pytest.raises(RuntimeError):
         masks.write(tmp_path, 'abcd', {'elvlims': [5, 25], 'azilims': [0, 360]})
+
+
+def test_a_day_whose_download_failed_is_written_down_until_it_is_made(tmp_path: Path) -> None:
+    from datetime import date
+    from reflectorbase.manage import download
+
+    download.note_failure(tmp_path, 'abcd', date(2025, 12, 5), 'low', 'File was not found')
+    download.note_failure(tmp_path, 'abcd', date(2025, 12, 6), 'low', 'File was not found')
+
+    told = inventory.inventory(tmp_path, tmp_path / 'runs', 'abcd')
+    assert [(one['date'], one['rate'], one['note']) for one in told['failed']] == [
+        ('2025-12-05', 'low', 'File was not found'), ('2025-12-06', 'low', 'File was not found')]
+
+    # a day that has a file is not shown as failed, and one made at last is taken off the list
+    write_snr(tmp_path / '2025' / 'snr' / 'abcd' / 'abcd3390.25.snr66.gz', 30.0)
+    assert [one['date'] for one in inventory.inventory(tmp_path, tmp_path / 'runs', 'abcd')['failed']] == ['2025-12-06']
+    download.note_failure(tmp_path, 'abcd', date(2025, 12, 6), None)
+    assert download.read_failures(tmp_path, 'abcd') == {'2025-12-05': download.read_failures(tmp_path, 'abcd')['2025-12-05']}
