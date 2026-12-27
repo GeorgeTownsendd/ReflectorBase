@@ -125,7 +125,7 @@
   .cell.has:hover, .cell.on { outline: 2px solid var(--ink); outline-offset: 1px; }
   .cell.out { visibility: hidden; }
   /* a day an engine has estimated wears a thin dark edge, whatever the view */
-  .cell.run { box-shadow: inset 0 0 0 1px var(--ink); }
+  .cell.run { box-shadow: inset 0 0 0 2px var(--ink); }
   .hatch { background-image: repeating-linear-gradient(45deg, var(--unknown) 0 2px, #e3e6ea 2px 4px); }
   #legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 11px; color: var(--dim); margin-top: 4px; }
   #legend .cell { display: inline-block; vertical-align: -1px; margin-right: 5px; cursor: default; }
@@ -202,30 +202,6 @@
     <div class="body"><div class="kinds" id="day-kinds"></div></div>
   </section>
 
-  <div class="cols">
-    <section class="card">
-      <h2>Sampling <small>how tall a reflector the sampling can follow</small></h2>
-      <div class="body" id="sampling"></div>
-    </section>
-    <section class="card">
-      <h2>Station files <small>gnssrefl's, as they are now</small></h2>
-      <div class="body" id="mask-body"></div>
-    </section>
-  </div>
-  <div class="cols" style="margin-top:14px">
-    <section class="card">
-      <h2>Orbits on disk <small>every station shares them</small></h2>
-      <div class="body"><table class="grid" id="orbits"></table></div>
-    </section>
-    <section class="card">
-      <h2>Runs <small>what engines have written for this station</small></h2>
-      <div class="body"><table class="grid" id="runs"></table></div>
-    </section>
-    <section class="card">
-      <h2>Days by year <small>the calendar as a table</small></h2>
-      <div class="body"><table class="grid" id="years"></table></div>
-    </section>
-  </div>
 </main>
 
 <dialog id="mask-dialog">
@@ -329,7 +305,7 @@ function renderLegend() {
   $('legend').innerHTML = VIEWS[state.view].legend.map(([names, label]) =>
     `<span><span class="cell" data-paint="${esc(names)}"></span>${esc(label)}</span>`).join('')
     + '<span><span class="cell"></span>no data</span>'
-    + '<span><span class="cell run"></span>dark edge: a run holds estimates for the day</span>';
+    + '<span><span class="cell run"></span>Replay available</span>';
   for (const cell of $('legend').querySelectorAll('[data-paint]')) paint(cell, cell.dataset.paint.split(' '));
 }
 
@@ -539,81 +515,6 @@ function renderTiles() {
   ];
   $('tiles').innerHTML = tiles.map(([value, label]) => `<div class="tile"><b>${esc(value)}</b><span>${esc(label)}</span></div>`).join('');
   $('span').textContent = days.length ? `${days[0].date} to ${days[days.length - 1].date}` : 'no data';
-}
-
-function renderYears() {
-  const years = new Map();
-  for (const day of state.data.days) {
-    const row = years.get(day.year) || { days: 0, archive: 0, stream: 0, known: 0, files: 0, fine: 0 };
-    row.days += 1;
-    for (const kind of ['archive', 'stream']) {
-      if (!day[kind]) continue;
-      row[kind] += 1;
-      row.files += 1;
-      if (day[kind].provenance.known) row.known += 1;
-      if (day[kind].interval_sec !== null && day[kind].interval_sec <= 1) row.fine += 1;
-    }
-    years.set(day.year, row);
-  }
-  $('years').innerHTML = '<thead><tr><th>year</th><th class="num">days</th><th class="num">archive</th>'
-    + '<th class="num">stream</th><th class="num">files at 1 s</th><th class="num">files with logged provenance</th></tr></thead>'
-    + [...years].sort((a, b) => b[0] - a[0]).map(([year, row]) =>
-      `<tr><td>${year}</td><td class="num">${row.days}</td><td class="num">${row.archive}</td>`
-      + `<td class="num">${row.stream}</td><td class="num">${row.fine}</td><td class="num">${row.known} of ${row.files}</td></tr>`).join('');
-}
-
-function renderSampling() {
-  const sampling = state.data.sampling;
-  const host = $('sampling');
-  if (!sampling.intervals_sec.length) { host.innerHTML = '<span class="dim">no SNR file to read a rate from</span>'; return; }
-  let html = `<p style="margin-top:0">Files are held at <b>${sampling.intervals_sec.map(interval).join('</b> and <b>')}</b>.</p>`;
-  const nyquist = sampling.nyquist;
-  if (!nyquist) { host.innerHTML = html + '<span class="dim">no rows inside the mask to read how fast satellites rise</span>'; return; }
-  // the shortest wavelength oscillates fastest, so it sets the limit; the longest is the most forgiving
-  const pick = (list) => [list[0], list[list.length - 1]];
-  html += '<table class="grid"><thead><tr><th>sampled every</th>'
-    + pick(nyquist.by_interval[0].max_height_m).map((band) =>
-      `<th class="num">tallest reflector, ${esc(band.signals[0])} (${(band.wavelength_m * 100).toFixed(1)} cm)</th>`).join('')
-    + '</tr></thead>'
-    + nyquist.by_interval.map((row) => `<tr><td>${interval(row.interval_sec)}</td>`
-      + pick(row.max_height_m).map((band) => `<td class="num">${band.height_m.toFixed(1)} m</td>`).join('') + '</tr>').join('')
-    + '</table>';
-  for (const row of nyquist.by_height) {
-    const [short, long] = pick(row.max_interval_sec);
-    const slowest = short.interval_sec;
-    const held = sampling.intervals_sec.filter((one) => one > slowest);
-    html += `<p>The mask's tallest reflector is <b>${row.height_m} m</b>, which needs a sample at least every `
-      + `<b>${slowest.toFixed(1)} s</b> on ${esc(short.signals[0])} and every ${long.interval_sec.toFixed(1)} s on ${esc(long.signals[0])}.`
-      + (held.length ? ` <span style="color:var(--warn)">Files at ${held.map(interval).join(' and ')} are slower than that.</span>`
-                     : ' Every file held is fast enough.') + '</p>';
-  }
-  html += `<p class="note">A reflector <i>H</i> below the antenna makes the SNR oscillate at 2<i>H</i>/λ per unit of sin(elevation), `
-    + `so a file sampled every <i>dt</i> follows it while <i>H</i> ≤ λ / (4 <i>dt</i> · d sin e/dt). The fastest `
-    + `d sin e/dt between ${nyquist.elevations[0]}° and ${nyquist.elevations[1]}°`
-    + (nyquist.elevations_assumed ? ' (assumed, as no station file gives a mask)' : '')
-    + ` is ${(nyquist.sine_rate_per_sec * 1e4).toFixed(2)} × 10⁻⁴ per second, read from the first `
-    + `${nyquist.rows_read.toLocaleString()} rows of <span class="mono">${esc(nyquist.read_from)}</span>.</p>`;
-  host.innerHTML = html;
-}
-
-function renderFiles() {
-  const mask = state.data.mask, config = state.data.configuration;
-  const host = $('mask-body');
-  const from = (key) => mask[`${key}_from`] ? ` <span class="dim">from ${esc(mask[`${key}_from`])}</span>` : '';
-  if (!config.gnssir && !config.invsnr) {
-    host.innerHTML = '<span class="dim">no station file has been written for this station yet</span>';
-    return;
-  }
-  const rows = [
-    ['elevation', mask.elevations ? pairs(mask.elevations, '°') + from('elevations') : '—'],
-    ['azimuth', mask.azimuths ? pairs(mask.azimuths, '°') + from('azimuths') : '—'],
-    ['reflector height', mask.heights ? pairs(mask.heights, ' m') + from('heights') : '—'],
-  ];
-  const raw = ['invsnr', 'gnssir'].filter((key) => config[key]).map((key) =>
-    `<details><summary><span class="mono">${esc(config[key].file)}</span>, changed ${esc(when(config[key].modified))}</summary>`
-    + `<pre class="log">${esc(JSON.stringify(config[key].values, null, 1))}</pre></details>`).join('');
-  host.innerHTML = `<table style="width:auto">${rows.map(([label, value]) => `<tr><th>${label}</th><td>${value}</td></tr>`).join('')}</table>`
-    + '<p class="note">These are the files as they are now. A day made earlier may have been made under other settings.</p>' + raw;
 }
 
 /** A list of limits read two at a time: 240° to 80°, 200° to 230°. */
@@ -1062,28 +963,6 @@ function bindDays() {
   dialog.addEventListener('close', () => settle(null));
 }
 
-function renderOrbits() {
-  const orbits = state.data.orbits;
-  $('orbits').innerHTML = orbits.length
-    ? '<thead><tr><th>product</th><th class="num">files</th><th>first</th><th>last</th><th class="num">size</th></tr></thead>'
-      + orbits.map((one) => `<tr><td>${esc(one.title)}<br><span class="dim mono">${esc(one.product)}</span>`
-        + (one.note ? `<br><span class="dim">${esc(one.note)}</span>` : '') + '</td>'
-        + `<td class="num">${one.files}</td><td>${esc(one.first.slice(0, 10))}</td><td>${esc(one.last.slice(0, 10))}</td>`
-        + `<td class="num">${esc(bytes(one.bytes))}</td></tr>`).join('')
-    : '<tr><td class="dim">no orbit is on disk</td></tr>';
-}
-
-function renderRuns() {
-  const runs = state.data.runs;
-  const day = (pair) => pair ? `${pair[0]} day ${pair[1]}` : '—';
-  $('runs').innerHTML = runs.length
-    ? '<thead><tr><th>run</th><th>engine</th><th>first day</th><th>last day</th><th>state</th></tr></thead>'
-      + runs.map((one) => `<tr><td class="mono">${esc(one.name)}</td><td>${esc(one.engine || 'not named')}</td>`
-        + `<td>${esc(day(one.start_day))}</td><td>${esc(day(one.end_day))}</td>`
-        + `<td>${one.finished ? 'finished ' + esc(when(one.finished).slice(0, 16)) : 'not finished'}</td></tr>`).join('')
-    : '<tr><td class="dim">no engine has run on this station</td></tr>';
-}
-
 async function load(station, day) {
   state.station = station;
   $('fail').textContent = '';
@@ -1101,12 +980,7 @@ async function load(station, day) {
   renderTiles();
   renderCalendar();
   repaint();
-  renderYears();
-  renderSampling();
-  renderFiles();
   renderMask();
-  renderOrbits();
-  renderRuns();
   $('day-title').textContent = 'A day';
   $('day-sub').textContent = 'choose a day on the calendar';
   $('day-kinds').innerHTML = '';
