@@ -135,6 +135,8 @@
   #calendar.choosing .cell.has, #calendar.choosing .cell.ahead { opacity: .3; cursor: default; }
   #calendar.choosing .cell:not(.has):not(.ahead) { cursor: pointer; }
   #calendar .cell.picked { background: var(--ink); }
+  /* what a shift-press here would take */
+  #calendar .cell.preview:not(.picked) { background: #8b93a1; }
   #fetch-choose, #fetch-running { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   #fetch-choose[hidden], #fetch-running[hidden], #fetch-idle[hidden] { display: none; }
   #fetch-bar { width: 120px; height: 8px; accent-color: var(--edge); }
@@ -445,7 +447,7 @@ function bindCalendar() {
 // ------------------------------------------------------------ downloading days
 
 /** The days chosen to download, the day last pressed, and the poll of a download under way. */
-const fetching = { choosing: false, picked: new Set(), last: null, timer: null };
+const fetching = { choosing: false, picked: new Set(), last: null, timer: null, over: null, shift: false };
 //: The earliest year offered when days are chosen to download.
 const FIRST_YEAR = 2000;
 const todayUTC = () => new Date().toISOString().slice(0, 10);
@@ -474,21 +476,41 @@ function setChoosing(on) {
   paintFetch();
 }
 
+/** Every day without data from the day last pressed to another, which is what a shift-press there takes. */
+function rangeTo(iso) {
+  const days = [];
+  if (!fetching.last) return days;
+  const [from, to] = [fetching.last, iso].sort();
+  for (let at = new Date(from + 'T00:00:00Z'); at.toISOString().slice(0, 10) <= to; at.setUTCDate(at.getUTCDate() + 1)) {
+    const day = at.toISOString().slice(0, 10);
+    if (fetchable(day)) days.push(day);
+  }
+  return days;
+}
+
+/** While shift is held over a day, show what pressing it would take. */
+function paintPreview() {
+  const shown = fetching.choosing && fetching.shift && fetching.over ? new Set(rangeTo(fetching.over)) : new Set();
+  for (const cell of $('calendar').querySelectorAll('.cell.preview')) {
+    if (!shown.has(cell.dataset.date)) cell.classList.remove('preview');
+  }
+  for (const day of shown) {
+    const cell = $('calendar').querySelector(`.cell[data-date="${day}"]`);
+    if (cell) cell.classList.add('preview');
+  }
+}
+
 /** A press takes or lets go of one day; with shift it takes every day without data from the last press to this one. */
 function chooseDay(event) {
   const cell = event.target.closest('.cell[data-date]');
   if (!cell || !fetchable(cell.dataset.date)) return;
   const iso = cell.dataset.date;
-  if (event.shiftKey && fetching.last) {
-    const [from, to] = [fetching.last, iso].sort();
-    for (let at = new Date(from + 'T00:00:00Z'); at.toISOString().slice(0, 10) <= to; at.setUTCDate(at.getUTCDate() + 1)) {
-      const day = at.toISOString().slice(0, 10);
-      if (fetchable(day)) fetching.picked.add(day);
-    }
-  } else if (fetching.picked.has(iso)) fetching.picked.delete(iso);
+  if (event.shiftKey && fetching.last) for (const day of rangeTo(iso)) fetching.picked.add(day);
+  else if (fetching.picked.has(iso)) fetching.picked.delete(iso);
   else fetching.picked.add(iso);
   fetching.last = iso;
   paintFetch();
+  paintPreview();
 }
 
 /** Show a download's progress and follow it; when it ends the calendar is read again. */
@@ -541,7 +563,20 @@ function bindFetch() {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cancel: true }) }));
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && fetching.choosing && !document.querySelector('dialog[open]')) setChoosing(false);
+    if (event.key === 'Shift') { fetching.shift = true; paintPreview(); }
   });
+  document.addEventListener('keyup', (event) => {
+    if (event.key === 'Shift') { fetching.shift = false; paintPreview(); }
+  });
+  $('calendar').addEventListener('mousemove', (event) => {
+    const cell = event.target.closest('.cell[data-date]');
+    const over = cell ? cell.dataset.date : null;
+    if (over === fetching.over && event.shiftKey === fetching.shift) return;
+    fetching.over = over;
+    fetching.shift = event.shiftKey;
+    paintPreview();
+  });
+  $('calendar').addEventListener('mouseleave', () => { fetching.over = null; paintPreview(); });
 }
 
 // ------------------------------------------------------------------ one day
