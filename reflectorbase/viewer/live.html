@@ -22,7 +22,9 @@
   nav a { font-size: 12px; color: var(--dim); text-decoration: none; padding: 3px 9px;
           border: 1px solid var(--line); border-radius: 5px; background: #fff; }
   nav a:hover { background: var(--panel); color: var(--ink); text-decoration: none; }
+  /* the gear sits close against the station menu it belongs to, not a header's gap away */
   a.gear { display: inline-flex; align-items: center; align-self: center; padding: 4px 7px; color: var(--dim);
+           margin-left: -13px;
            border: 1px solid var(--line); border-radius: 5px; background: #fff; text-decoration: none; }
   a.gear:hover { background: var(--panel); color: var(--ink); }
   a.gear.on { color: var(--edge); border-color: #bcd4f7; background: #f2f7ff; }
