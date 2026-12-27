@@ -1137,8 +1137,10 @@ function renderHealth(payload) {
   renderCredits(payload);
   const session = payload.session;
   // Only what needs acting on is listed: warnings, faults, the session's message and a refused action.
-  const notes = payload.notes.filter((note) => note.level !== 'ok')
+  // A station nothing has been done with has no faults, so its missing stream and run are not listed.
+  const notes = untouched(payload) ? [] : payload.notes.filter((note) => note.level !== 'ok')
     .map((note) => `<span class="note ${esc(note.level)}">${esc(note.text)}</span>`);
+  if (untouched(payload) && state.engineOnly) notes.push(`<span class="note">${UNTOUCHED}</span>`);
   if (session.message) notes.push(`<span class="note">${esc(session.message)}</span>`);
   if (state.refusal) notes.push(`<span class="note bad">${esc(state.refusal)}</span>`);
   $('notes').innerHTML = notes.join('');
@@ -1454,8 +1456,13 @@ function renderTiles() {
 /** True until a reflector height is published, before which there are no tracks or zones to draw. */
 const startingUp = (payload) => !payload.height;
 
+/** True of a station that has no bootstrap, no run and no session: nothing has been done with it yet. */
+const untouched = (payload) => payload.session.state === 'idle' && !payload.checkpoint_available && !payload.run;
+const UNTOUCHED = 'Station has not been bootstrapped, and is not streaming';
+
 /** Show either the starting line or the panels. */
-function showStarting(waiting) {
+function showStarting(waiting, idle) {
+  $('starting').textContent = idle ? UNTOUCHED : 'starting engine... this will take a few minutes';
   $('starting').hidden = !waiting;
   $('charts').hidden = waiting;
   $('bottom').hidden = waiting;
@@ -1851,7 +1858,7 @@ function resetFresnel() {
 function renderFresnel(health) {
   const payload = health && health.fresnel;
   if (!payload) return;
-  showStarting(startingUp(payload));
+  showStarting(startingUp(payload), untouched(health));
   if (startingUp(payload)) return;
   try {
     renderTiles();
