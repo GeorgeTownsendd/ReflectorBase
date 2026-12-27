@@ -13,6 +13,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -86,23 +87,70 @@ def write(refl_code: Path, station: str, mask: dict[str, Any],
     return config
 
 
-def discover(refl_code: Path, station: str, start: date, stop: date) -> dict[str, Any]:
-    """The mask gnssrefl's ``auto_mask`` proposes from the SNR days on disk between two dates."""
-    station = station.lower()
-    days = (stop - start).days + 1
-    if days < 1:
-        raise ValueError('the range ends before it starts')
-    if days > DISCOVER_DAYS:
-        raise ValueError(f'{days} days is more than the {DISCOVER_DAYS} a mask is discovered from')
-    try:
-        done = subprocess.run(
-            [sys.executable, '-m', 'gnssrefl.auto_mask', station, '-days', str(days), '-to', stop.isoformat(), '-json'],
-            env=live.environment(refl_code), capture_output=True, text=True, timeout=DISCOVER_TIMEOUT_SEC)
-    except subprocess.TimeoutExpired:
-        raise RuntimeError(f'auto_mask did not finish within {DISCOVER_TIMEOUT_SEC // 60} minutes') from None
-    begins = done.stdout.find('{')
-    if done.returncode != 0 or begins < 0:
-        said = [line.strip() for line in (done.stdout + done.stderr).splitlines() if line.strip()]
-        raise RuntimeError(said[-1] if said else 'auto_mask found no mask')
-    found = json.loads(done.stdout[begins:])
-    return {**checked(found), 'auto_mask': found.get('auto_mask') or {}}
+class Discovery:
+    """One run of gnssrefl's ``auto_mask`` over the SNR days on disk between two dates, followed as it reads.
+
+    It proposes a mask and writes nothing."""
+
+    def __init__(self, refl_code: Path, station: str, start: date, stop: date):
+        self.station = station.lower()
+        self.start, self.stop = start, stop
+        days = (stop - start).days + 1
+        if days < 1:
+            raise ValueError('the range ends before it starts')
+        if days > DISCOVER_DAYS:
+            raise ValueError(f'{days} days is more than the {DISCOVER_DAYS} a mask is discovered from')
+        self.state = 'running'
+        self.total: int | None = None
+        self.opened = 0
+        self.result: dict[str, Any] | None = None
+        self.message = ''
+        self.lock = threading.Lock()
+        self.process = subprocess.Popen(
+            [sys.executable, '-u', '-m', 'reflectorbase.manage.automask', self.station, str(days), stop.isoformat()],
+            env=live.environment(refl_code), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        threading.Thread(target=self._follow, daemon=True).start()
+        self.timer = threading.Timer(DISCOVER_TIMEOUT_SEC, self.process.kill)
+        self.timer.daemon = True
+        self.timer.start()
+
+    def _follow(self) -> None:
+        proposal: Any = None
+        told = False
+        for line in self.process.stdout:
+            word, _, rest = line.strip().partition(' ')
+            with self.lock:
+                if word == 'files' and rest.isdigit():
+                    self.total = int(rest)
+                elif word == 'file':
+                    self.opened += 1
+            if word == 'result':
+                try:
+                    proposal, told = json.loads(rest), True
+                except ValueError:
+                    pass
+        errors = [line.strip() for line in self.process.stderr.read().splitlines() if line.strip()]
+        code = self.process.wait()
+        self.timer.cancel()
+        with self.lock:
+            try:
+                if code != 0 or not told:
+                    raise RuntimeError(errors[-1] if errors else 'auto_mask stopped before it found a mask')
+                if proposal is None:
+                    raise RuntimeError('auto_mask could not tell a mask from these days: it needs at least 18 hours '
+                                       'of rows with a tide in them')
+                self.result = {**checked(proposal), 'auto_mask': proposal.get('auto_mask') or {}}
+                self.state = 'done'
+            except (RuntimeError, ValueError) as error:
+                self.state, self.message = 'failed', str(error)
+
+    def status(self) -> dict[str, Any]:
+        """How far the reading has got: the files found, the files finished, and the proposal once there is one."""
+        with self.lock:
+            return {'state': self.state, 'station': self.station,
+                    'start': self.start.isoformat(), 'stop': self.stop.isoformat(),
+                    'files': self.total,
+                    # a file is finished when the next is opened; the last is finished when the fit is done
+                    'read': self.total if self.state == 'done' else max(0, self.opened - 1),
+                    'fitting': self.total is not None and self.opened >= self.total and self.state == 'running',
+                    'result': self.result, 'message': self.message}

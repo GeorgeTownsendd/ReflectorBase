@@ -93,6 +93,7 @@
                       background: var(--panel); }
   .said { font-size: 12px; color: var(--dim); }
   .said.bad { color: var(--bad); }
+  #m-progress { width: 150px; height: 8px; accent-color: var(--edge); }
   #mask-edit { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
   #sky { touch-action: none; user-select: none; flex: none; }
   #sky .handle { cursor: grab; }
@@ -257,6 +258,7 @@
   <div class="actions">
     <button id="m-auto">Auto mask...</button>
     <button id="m-revert">Revert</button>
+    <progress id="m-progress" max="1" value="0" hidden></progress>
     <span class="said" id="m-said"></span>
     <span class="spacer"></span>
     <button id="m-cancel">Cancel</button>
@@ -958,19 +960,37 @@ async function autoMask() {
   if (!$('mask-dialog').open) openMask(null);
   for (const id of ['m-auto', 'm-save', 'auto-mask']) $(id).disabled = true;
   $('m-said').className = 'said';
-  $('m-said').textContent = `gnssrefl's auto_mask is reading ${chosen[0]} to ${chosen[1]}; this takes a few seconds a day...`;
+  $('m-said').textContent = `gnssrefl's auto_mask is starting on ${chosen[0]} to ${chosen[1]}...`;
+  const bar = $('m-progress');
+  bar.removeAttribute('value');
+  bar.hidden = false;
+  const url = `/api/data/${encodeURIComponent(state.station)}/automask`;
   try {
-    const response = await fetch(`/api/data/${encodeURIComponent(state.station)}/automask`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ start: chosen[0], stop: chosen[1] }) });
+    const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ start: chosen[0], stop: chosen[1] }) });
     const text = await response.text();
     if (!response.ok) throw new Error(text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() || String(response.status));
-    openMask(JSON.parse(text));
+    let job = JSON.parse(text);
+    // the reading is followed file by file until gnssrefl has a proposal or gives up
+    while (job.state === 'running') {
+      if (job.files) {
+        bar.max = job.files;
+        bar.value = job.read;
+        $('m-said').textContent = job.fitting
+          ? `reading the last of ${job.files} days, then fitting the mask...`
+          : `gnssrefl's auto_mask has read ${job.read} of ${job.files} days, ${chosen[0]} to ${chosen[1]}`;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      job = await getJSON(url);
+    }
+    if (job.state !== 'done') throw new Error(job.message || 'auto_mask failed');
+    openMask(job.result);
     $('m-said').textContent = 'a proposal, not yet saved';
   } catch (error) {
     $('m-said').textContent = `no mask was proposed: ${String(error.message || error)}`;
     $('m-said').className = 'said bad';
   } finally {
+    bar.hidden = true;
     for (const id of ['m-auto', 'm-save', 'auto-mask']) $(id).disabled = false;
   }
 }

@@ -63,6 +63,8 @@ class Application:
         self.refl_code = workspace.root() / 'data' / 'refl_code'
         self.runs_root = workspace.root() / 'data' / 'runs'
         self.stream_log = workspace.root() / 'data' / 'stream2snr.log'
+        #: The newest discovery of a mask for each station, running or done.
+        self.discoveries: dict[str, masks.Discovery] = {}
 
     def data_stations(self) -> dict[str, Any]:
         """The stations that hold any SNR file, and the instance's own stations whether they do or not."""
@@ -201,6 +203,11 @@ class Handler(BaseHTTPRequestHandler):
                 latitude, longitude = application.positions[told['station']]
                 told['position'] = {'lat': latitude, 'lon': longitude, 'from': 'station list'}
             return self.send_json(told)
+        if action == 'automask':
+            held = application.discoveries.get(station.lower())
+            if held is None:
+                raise KeyError('no mask has been discovered for this station')
+            return self.send_json(held.status())
         if action == 'log':
             try:
                 year, doy = int(query.get('year', [''])[0]), int(query.get('doy', [''])[0])
@@ -228,7 +235,11 @@ class Handler(BaseHTTPRequestHandler):
                 start, stop = date.fromisoformat(str(body.get('start'))), date.fromisoformat(str(body.get('stop')))
             except ValueError:
                 raise ValueError('start and stop are days written as 2026-12-31') from None
-            return self.send_json(masks.discover(application.refl_code, station, start, stop))
+            held = application.discoveries.get(station)
+            if held is not None and held.status()['state'] == 'running':
+                raise RuntimeError(f'a mask is already being discovered for {station}')
+            application.discoveries[station] = masks.Discovery(application.refl_code, station, start, stop)
+            return self.send_json(application.discoveries[station].status())
         self.send_error(404, 'no such route')
 
     def engine_file(self, name: str) -> None:
